@@ -33,5 +33,9 @@ updates:
     schedule:
       interval: weekly
     groups:
+      # A Go minor upgrade must move with go.mod and the coverage inventory.
+      # Keep unrelated runtime image updates independently mergeable.
+      go-builders:
+        patterns: ["golang"]
       base-images:
         patterns: ["*"]
