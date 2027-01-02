@@ -5,6 +5,10 @@ import { optimize } from 'svgo';
 // stack. Check *every* locked copy, including nested resolutions.
 test('SVG selector dependencies meet the patched version floors', async () => {
   const lock = Bun.JSONC.parse(await Bun.file(import.meta.dir + '/../bun.lock').text());
+  if (!lock || typeof lock !== 'object' || !('packages' in lock) ||
+      !lock.packages || typeof lock.packages !== 'object') {
+    throw new Error('Expected a package map in bun.lock');
+  }
   for (const [pkg, floor] of Object.entries({ 'css-what': '8.1.0', domutils: '4.1.0' })) {
     const specs = (Object.values(lock.packages) as [string, ...unknown[]][])
       .map(([spec]) => spec).filter(spec => spec.startsWith(pkg + '@'));

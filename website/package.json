@@ -7,7 +7,7 @@
     "dev": "bun scripts/sync-assets.mjs && bunx --bun astro dev",
     "build": "bun scripts/sync-assets.mjs && bunx --bun astro build && bunx pagefind --site dist",
     "preview": "bunx --bun astro preview",
-    "test": "bun test tests"
+    "test": "tsc --noEmit && bun test tests"
   },
   "dependencies": {
     "@astrojs/markdown-remark": "^7.3.0",
