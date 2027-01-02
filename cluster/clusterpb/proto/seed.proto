@@ -34,3 +34,14 @@ message MembershipView {
 service SeedControl {
     rpc Reconcile (MembershipRequest) returns (MembershipView) {}
 }
+
+// HA Domains acknowledge each mirror directly to the owning Edge. This
+// remains independent of the lifetime of intermediate routing nodes.
+message MirrorRequest {
+    int64 sessionId = 1;
+    string serviceAddr = 2;
+}
+
+service MirrorRegistry {
+    rpc Track (MirrorRequest) returns (MemberHandleResponse) {}
+}

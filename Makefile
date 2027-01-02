@@ -75,7 +75,7 @@ e2e-examples-cluster:
 CHAOS_RUNS ?= 1
 chaos-smoke:
 	$(GO) vet -tags chaos ./tests/chaos
-	$(GO) test -tags chaos -race -v -count=$(CHAOS_RUNS) -timeout 6m ./tests/chaos
+	$(GO) test -tags chaos -race -v -count=$(CHAOS_RUNS) -timeout 6m $(if $(CHAOS_ARTIFACTS),-artifacts -outputdir "$(CHAOS_ARTIFACTS)") ./tests/chaos
 
 e2e-chaos:
 	$(call run_e2e,tests/e2e/docker/compose.cluster-chaos.yml,TestClusterChaos)

@@ -244,6 +244,60 @@ func (x *MembershipView) GetMembers() []*Incarnation {
 	return nil
 }
 
+// HA Domains acknowledge each mirror directly to the owning Edge. This
+// remains independent of the lifetime of intermediate routing nodes.
+type MirrorRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SessionId     int64                  `protobuf:"varint,1,opt,name=sessionId,proto3" json:"sessionId,omitempty"`
+	ServiceAddr   string                 `protobuf:"bytes,2,opt,name=serviceAddr,proto3" json:"serviceAddr,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MirrorRequest) Reset() {
+	*x = MirrorRequest{}
+	mi := &file_seed_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MirrorRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MirrorRequest) ProtoMessage() {}
+
+func (x *MirrorRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_seed_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MirrorRequest.ProtoReflect.Descriptor instead.
+func (*MirrorRequest) Descriptor() ([]byte, []int) {
+	return file_seed_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *MirrorRequest) GetSessionId() int64 {
+	if x != nil {
+		return x.SessionId
+	}
+	return 0
+}
+
+func (x *MirrorRequest) GetServiceAddr() string {
+	if x != nil {
+		return x.ServiceAddr
+	}
+	return ""
+}
+
 var File_seed_proto protoreflect.FileDescriptor
 
 const file_seed_proto_rawDesc = "" +
@@ -266,9 +320,14 @@ const file_seed_proto_rawDesc = "" +
 	"\x05epoch\x18\x03 \x01(\x04R\x05epoch\x12\x1a\n" +
 	"\brevision\x18\x04 \x01(\x04R\brevision\x12\x16\n" +
 	"\x06active\x18\x05 \x01(\bR\x06active\x120\n" +
-	"\amembers\x18\x06 \x03(\v2\x16.clusterpb.IncarnationR\amembers2U\n" +
+	"\amembers\x18\x06 \x03(\v2\x16.clusterpb.IncarnationR\amembers\"O\n" +
+	"\rMirrorRequest\x12\x1c\n" +
+	"\tsessionId\x18\x01 \x01(\x03R\tsessionId\x12 \n" +
+	"\vserviceAddr\x18\x02 \x01(\tR\vserviceAddr2U\n" +
 	"\vSeedControl\x12F\n" +
-	"\tReconcile\x12\x1c.clusterpb.MembershipRequest\x1a\x19.clusterpb.MembershipView\"\x00B\fZ\n" +
+	"\tReconcile\x12\x1c.clusterpb.MembershipRequest\x1a\x19.clusterpb.MembershipView\"\x002V\n" +
+	"\x0eMirrorRegistry\x12D\n" +
+	"\x05Track\x12\x18.clusterpb.MirrorRequest\x1a\x1f.clusterpb.MemberHandleResponse\"\x00B\fZ\n" +
 	"/clusterpbb\x06proto3"
 
 var (
@@ -283,21 +342,25 @@ func file_seed_proto_rawDescGZIP() []byte {
 	return file_seed_proto_rawDescData
 }
 
-var file_seed_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_seed_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_seed_proto_goTypes = []any{
-	(*Incarnation)(nil),       // 0: clusterpb.Incarnation
-	(*MembershipRequest)(nil), // 1: clusterpb.MembershipRequest
-	(*MembershipView)(nil),    // 2: clusterpb.MembershipView
-	(*MemberInfo)(nil),        // 3: clusterpb.MemberInfo
+	(*Incarnation)(nil),          // 0: clusterpb.Incarnation
+	(*MembershipRequest)(nil),    // 1: clusterpb.MembershipRequest
+	(*MembershipView)(nil),       // 2: clusterpb.MembershipView
+	(*MirrorRequest)(nil),        // 3: clusterpb.MirrorRequest
+	(*MemberInfo)(nil),           // 4: clusterpb.MemberInfo
+	(*MemberHandleResponse)(nil), // 5: clusterpb.MemberHandleResponse
 }
 var file_seed_proto_depIdxs = []int32{
-	3, // 0: clusterpb.Incarnation.info:type_name -> clusterpb.MemberInfo
+	4, // 0: clusterpb.Incarnation.info:type_name -> clusterpb.MemberInfo
 	0, // 1: clusterpb.MembershipRequest.member:type_name -> clusterpb.Incarnation
 	0, // 2: clusterpb.MembershipView.members:type_name -> clusterpb.Incarnation
 	1, // 3: clusterpb.SeedControl.Reconcile:input_type -> clusterpb.MembershipRequest
-	2, // 4: clusterpb.SeedControl.Reconcile:output_type -> clusterpb.MembershipView
-	4, // [4:5] is the sub-list for method output_type
-	3, // [3:4] is the sub-list for method input_type
+	3, // 4: clusterpb.MirrorRegistry.Track:input_type -> clusterpb.MirrorRequest
+	2, // 5: clusterpb.SeedControl.Reconcile:output_type -> clusterpb.MembershipView
+	5, // 6: clusterpb.MirrorRegistry.Track:output_type -> clusterpb.MemberHandleResponse
+	5, // [5:7] is the sub-list for method output_type
+	3, // [3:5] is the sub-list for method input_type
 	3, // [3:3] is the sub-list for extension type_name
 	3, // [3:3] is the sub-list for extension extendee
 	0, // [0:3] is the sub-list for field type_name
@@ -315,9 +378,9 @@ func file_seed_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_seed_proto_rawDesc), len(file_seed_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   3,
+			NumMessages:   4,
 			NumExtensions: 0,
-			NumServices:   1,
+			NumServices:   2,
 		},
 		GoTypes:           file_seed_proto_goTypes,
 		DependencyIndexes: file_seed_proto_depIdxs,

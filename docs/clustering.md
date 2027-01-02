@@ -203,6 +203,8 @@ if id == "a" || id == "b" || id == "c" {
 
 On Edge or Domain, check `/stats` → `seed` for leader, epoch, revision, peer roles and freshness. No confirmed leader means `stale: true`, no leader field, HTTP 503 on `/readyz` and rejection of new clients; existing direct routes remain available. This does not replicate game state. Migrate in a separate cluster and drain; to roll back, return to the old isolated configuration.
 
+Compare `seed.membershipDigest` only on fresh peers at the same epoch and revision. Different values mean the member lists disagree. In HA mode a Domain records its first session mirror directly with the originating Edge over mTLS. This costs one RPC per mirror, not per message. Disconnect cleanup no longer depends on an intermediate Domain still being online. The Edge must be able to reach every visited Domain.
+
 ## Seed storage contract for adapter authors
 
 The new `cluster.SeedStore` contract is for adapters, not Edge or Domain configuration. The application owns the storage client; only Seeds need storage credentials. Core imports no database driver. A transactional database alone is not sufficient:

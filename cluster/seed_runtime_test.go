@@ -112,6 +112,16 @@ func TestSeedHARuntime(t *testing.T) {
 	if _, err := pb.NewSeedControlClient(pool.Get()).Reconcile(ctx, &pb.MembershipRequest{Cluster: "arena", Member: fake}); status.Code(err) != codes.PermissionDenied {
 		t.Fatalf("spoofed member: %v", err)
 	}
+	edgePool, err := room.rpcClient.getConnPool(edge.ServiceAddr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	registry := pb.NewMirrorRegistryClient(edgePool.Get())
+	for addr, want := range map[string]codes.Code{room.ServiceAddr: codes.NotFound, fake.Info.ServiceAddr: codes.PermissionDenied, edge.ServiceAddr: codes.PermissionDenied} {
+		if _, err := registry.Track(ctx, &pb.MirrorRequest{ServiceAddr: addr, SessionId: 31}); status.Code(err) != want {
+			t.Fatalf("invalid receipt: %s: %v", addr, err)
+		}
+	}
 	stop()
 	wait(edge, func(s StatsSnapshot) bool {
 		return s.Ready && s.Seed.Leader == "b" && s.Seed.Epoch == 2 && s.ClusterMembers == 1 && slices.Contains(s.RemoteServices, "Room")

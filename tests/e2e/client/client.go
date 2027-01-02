@@ -198,6 +198,7 @@ type Client struct {
 	decoder   *framing.Decoder
 	wire      *wireCodec
 
+	unmatched atomic.Uint64
 	mid       atomic.Uint64
 	die       chan struct{}
 	closeOnce sync.Once
@@ -534,6 +535,9 @@ func (c *Client) WaitKick(ctx context.Context) (string, error) {
 	}
 }
 
+// UnmatchedResponses counts late, duplicate or unsolicited response frames.
+func (c *Client) UnmatchedResponses() uint64 { return c.unmatched.Load() }
+
 // WaitClosed blocks until the client connection closes or ctx expires.
 func (c *Client) WaitClosed(ctx context.Context) error {
 	select {
@@ -624,6 +628,8 @@ func (c *Client) handlePacket(p *packet.Packet) {
 			c.respMu.Unlock()
 			if ok {
 				ch <- msg.Data
+			} else {
+				c.unmatched.Add(1)
 			}
 		case message.Push:
 			c.pushMu.RLock()

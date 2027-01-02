@@ -22,6 +22,8 @@ make e2e-examples-cluster
 
 **[预览：使用自有存储实现 Seed 高可用](./clustering.md)** — 预览：需要 mTLS 和 Seed 存储适配器。 在 Edge 或 Domain 的 `/stats` 中查看 `seed` 下的主节点、任期、修订号、节点角色和新鲜度。无法确认主节点时，`stale: true`，不返回 leader 字段，`/readyz` 返回 503，拒绝新客户端，已有节点间的直连路由保留。游戏状态不会自动复制。迁移时另建集群并排空旧连接，回滚时切回隔离的旧配置。 [#277](https://github.com/nano-ecosystem/nano/issues/277)
 
+只有在节点状态新鲜、任期和修订号相同时，才比较 `seed.membershipDigest`。值不同说明成员列表不一致。在 HA 模式下，Domain 首次创建会话镜像时通过 mTLS 直接向最初接入的 Edge 登记。每个镜像只增加一次 RPC，不是每条消息都要登记。客户端断开时，清理不再依赖中间 Domain 在线，但 Edge 必须能直连所有访问过的 Domain。
+
 节点间 gRPC 默认明文。请在**所有** Seed、Edge、Domain 启用 `WithClusterMTLS`，用双向 TLS 1.3 保护服务发现返回的节点、反向推送及跨节点调用。`WithTLS` 只保护客户端入口。集群 mTLS 不可与 `WithGRPCOptions` 混用。
 
 确认 `/stats` 显示 `clusterMTLS: true`，并验证实际请求和回推。明文节点与 mTLS 节点不能混用。迁移时另建加密集群，验证后排空旧集群并切流；回滚时切回旧集群。轮换时先同时下发新旧根证书，再更换节点证书，最后移除旧根。每个阶段均须重启节点以重载证书并重连。

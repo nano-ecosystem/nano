@@ -22,6 +22,8 @@ make e2e-examples-cluster
 
 **[預覽：使用自有儲存實現 Seed 高可用性](./clustering.md)** — 預覽：需要 mTLS 與 Seed 儲存介接器。 在 Edge 或 Domain 的 `/stats` 中查看 `seed` 下的主節點、任期、修訂號、節點角色及資料時效。無法確認主節點時，`stale: true`，不回傳 leader 欄位，`/readyz` 回傳 503，拒絕新用戶端，保留既有的直接路由。遊戲狀態不會自動複寫。移轉時另建叢集並排空舊連線，回復時切回隔離的舊設定。 [#277](https://github.com/nano-ecosystem/nano/issues/277)
 
+僅在節點狀態仍有效且任期和修訂號相同時，比較 `seed.membershipDigest`。值不同代表成員清單不一致。在 HA 模式下，Domain 初次建立工作階段鏡像時，透過 mTLS 直接向原始 Edge 登記。每個鏡像只多一次 RPC，不是每則訊息都要登記。用戶端中斷連線時，清理不再依賴中間 Domain 在線，但 Edge 必須能直連所有造訪過的 Domain。
+
 節點間 gRPC 預設為明文。請在**所有** Seed、Edge、Domain 啟用 `WithClusterMTLS`，以雙向 TLS 1.3 保護服務探索回傳的節點、反向推播與跨節點呼叫。`WithTLS` 只保護用戶端入口。叢集 mTLS 不可與 `WithGRPCOptions` 混用。
 
 確認 `/stats` 顯示 `clusterMTLS: true`，並驗證實際請求和推播。明文節點與 mTLS 節點無法混用。遷移時另建加密叢集，驗證後排空舊叢集再切換流量；復原時切回舊叢集。輪替時先部署新舊根憑證，再更換節點憑證，最後移除舊根。每個階段皆須重新啟動節點以重新載入憑證並連線。
