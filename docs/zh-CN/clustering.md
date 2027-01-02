@@ -178,3 +178,13 @@ type Discovery interface {
 配置 `WithDiscovery` 后，各节点将直接向自定义服务发现后端注册，并通过 `onAdd` / `onRemove` 回调实时响应拓扑变化与失效粘性路由清理。
 
 核心提供 `cluster.Discovery` 接口，注册中心适配器由使用方提供。服务发现只跟踪节点，不会安装 Operator，也不会管理 Kubernetes 工作负载。
+
+## 面向适配器作者的 Seed 存储契约
+
+**目前不是启动选项。** 使用单个内置 Seed 时无需数据库，也可以用 `cluster.Discovery` 替代 Seed。原 Seed 重启后节点能重新注册，不代表可以自动切主。请勿将多个独立 Seed 放在同一个负载均衡器后面。[多 Seed 部署和后端支持](https://github.com/nano-ecosystem/nano/issues/277)仍在开发。
+
+新增的 `cluster.SeedStore` 是适配器契约，不是 Edge 或 Domain 的配置项。应用负责管理存储客户端，只有 Seed 需要存储凭据。核心库不引入数据库驱动。数据库仅支持事务还不够：
+
+1. `Read` 必须按完全匹配的集群 ID 进行线性一致读，返回独立的 `cluster.SeedRecord`。仅当记录不存在时，才返回带该 ID 的初始零版本。超时不等于不存在。
+2. `CompareAndSwap` 必须在同一原子操作中核对整个 `cluster.SeedVersion`（集群、持有者、进程启动 ID、任期、续租序号、修订号）和适用的租约，再替换记录和快照。仅持久提交后才报告成功；明确不匹配返回冲突，结果不明返回错误。
+3. 释放或租约过期时保留任期、修订号和成员快照。成员快照不能恢复游戏状态。

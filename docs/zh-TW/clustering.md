@@ -178,3 +178,13 @@ type Discovery interface {
 設定 `WithDiscovery` 後，節點將直接向你的服務探索實作進行註冊，並動態回應 `onAdd` 與 `onRemove` 事件，同時享有自動清除失效黏性路由的能力。
 
 核心提供 `cluster.Discovery` 介面，需自行提供登錄服務的介接程式。服務探索只追蹤節點，不會安裝 Operator，也不會管理 Kubernetes 工作負載。
+
+## 供介接器作者使用的 Seed 儲存契約
+
+**目前不是啟動選項。** 使用單一內建 Seed 不需要資料庫，也可以用 `cluster.Discovery` 取代 Seed。原 Seed 重新啟動後節點可以重新註冊，不代表能自動容錯移轉。請勿將多個獨立 Seed 放在同一個負載平衡器後方。[多 Seed 部署與後端支援](https://github.com/nano-ecosystem/nano/issues/277)仍在開發中。
+
+新增的 `cluster.SeedStore` 是介接器契約，不是 Edge 或 Domain 的設定。應用程式負責管理儲存用戶端，只有 Seed 需要儲存憑證。核心不引入資料庫驅動程式。資料庫僅支援交易還不夠：
+
+1. `Read` 必須依完全相符的叢集 ID 進行線性一致讀取，傳回獨立的 `cluster.SeedRecord`。只有在記錄不存在時才傳回帶有該 ID 的初始零版本。逾時不代表不存在。
+2. `CompareAndSwap` 必須在同一原子操作中核對完整的 `cluster.SeedVersion`（叢集、持有者、程序啟動 ID、任期、續租序號、修訂號）與適用的租約，再替換記錄與快照。僅在確認提交已持久化後回報成功；明確不符時傳回衝突，結果不明時傳回錯誤。
+3. 釋放或租約到期時保留任期、修訂號與成員快照。成員快照無法還原遊戲狀態。
