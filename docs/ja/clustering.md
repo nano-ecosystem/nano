@@ -179,6 +179,8 @@ type Discovery interface {
 
 コアは `cluster.Discovery` インターフェースを提供します。レジストリ用のアダプターは利用者が用意します。サービスディスカバリーはノードを追跡しますが、Operator の導入や Kubernetes ワークロードの管理は行いません。
 
+[OpenKruise の例](./observability_and_operations.md)が管理するのは Pod であり、Nano のセッションではありません。各ロールに専用の Service と証明書を割り当て、通知先ごとにレプリカを 1 つだけ使います。Edge を追加する場合は別の Service、証明書と一意なノード ID が必要です。
+
 ## プレビュー：独自のストアを使う Seed の高可用性
 
 既定の単一 Seed にデータベースは不要です。独立した Seed をロードバランサーで束ねないでください。HA は v0.13 のオプションで、v0.12.0 にはありません。まず [CLI での手順](./cli.md)を試してください。

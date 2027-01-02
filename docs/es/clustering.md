@@ -179,6 +179,8 @@ Cuando se configura `WithDiscovery`, los nodos se registran directamente en tu i
 
 El núcleo define `cluster.Discovery`. Debes aportar un adaptador para el registro. El descubrimiento identifica nodos; no instala un Operator ni gestiona las cargas de Kubernetes.
 
+El [ejemplo con OpenKruise](./observability_and_operations.md) gestiona Pods, no sesiones de Nano. Asigna un Service y un certificado a cada rol y una sola réplica por nombre anunciado. Cada Edge adicional requiere otro Service, otra identidad y un ID de nodo único.
+
 ## Vista previa: alta disponibilidad de Seed con almacenamiento propio
 
 Un único Seed no requiere base de datos. No pongas Seed independientes detrás de un balanceador. La HA es opcional en v0.13 y no está disponible en v0.12.0. Empieza por la [práctica con la CLI](./cli.md).

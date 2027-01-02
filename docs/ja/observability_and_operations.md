@@ -18,7 +18,8 @@ make e2e-examples-cluster
 | 組み込み | [クライアント TLS](./transports_and_security.md) · [Seed / Edge / Domain](./clustering.md) · [`/readyz`](./configuration_reference.md) |
 | 公開済みの関連製品 | [Go SDK v0.1.0](https://github.com/nano-ecosystem/nano-client-go/releases/tag/v0.1.0) |
 | 要アダプター | [外部レジストリ (`cluster.Discovery`)](./clustering.md) |
-| 計画中 | [Operator](https://github.com/nano-ecosystem/nano/issues/275) · [KCP / QUIC](https://github.com/nano-ecosystem/nano/issues/280) |
+| 検証済みの例 | [OpenKruise 1.9.3](https://github.com/openkruise/kruise/releases/tag/v1.9.3) · [#275](https://github.com/nano-ecosystem/nano/issues/275) |
+| 計画中 | [KCP / QUIC](https://github.com/nano-ecosystem/nano/issues/280) |
 
 **[プレビュー：独自のストアを使う Seed の高可用性](./clustering.md)** — プレビュー：mTLS と Seed 用アダプターが必要です。 Edge または Domain の `/stats` の `seed` でリーダー、任期、リビジョン、各ノードの役割と鮮度を確認します。リーダー未確認時は `stale: true` となり、leader は省略され、`/readyz` は 503 を返します。新規クライアントは拒否し、既存の直接ルートは保持します。ゲーム状態は複製されません。別クラスターに移行して接続を排出し、ロールバック時は隔離した旧構成に戻します。 [#277](https://github.com/nano-ecosystem/nano/issues/277)
 
@@ -109,6 +110,40 @@ Nano プロセスが `SIGINT`、`SIGQUIT`、`SIGTERM` を受信したとき（�
 4. Edge／Unified ノードでは、アクティブなクライアントセッションをドレインし、経由済みのすべての Domain ノードへ `SessionClosed` を配信（同一レーンでの `component.SessionCloser` クリーンアップを発火）したうえでクライアント接続を閉じます。
 5. Seed ノード（または外部の `cluster.Discovery`）から自ノードの登録を解除します。
 6. アウトバウンド gRPC 接続プール、クライアントリスナー、HTTP ヘルスサーバーをクローズし、`grpc.Server.GracefulStop()` を呼び出し、`scheduler.Close()` と併せて各コンポーネントのスケジューラーレーンをドレインします。
+
+## Operator で 2 つのデモをデプロイする
+
+使い捨ての Linux amd64 ホストでクリーンなチェックアウトを用意し、Docker、Go 1.26 以降、C コンパイラー、Bash、curl、Git、jq、tar、sha256sum、OpenSSL 3 以降を使用します。これは外部コントローラーで、Nano 独自の CRD ではありません。CLI は `nano.yaml` を、Kubernetes は以下の Service と CloneSet マニフェストを読みます。通常の Deployment は Operator ではありません。
+
+[OpenKruise 1.9.3](https://github.com/openkruise/kruise/releases/tag/v1.9.3) · [Chart 1.9.3](https://github.com/openkruise/charts/releases/tag/kruise-1.9.3) · `apps.kruise.io/v1alpha1` / `CloneSet` · kind 0.33.0 · Kubernetes 1.35.8 · Helm 3.22.2
+
+```bash
+(
+  set -e
+  work=$(mktemp -d)
+  trap 'rm -rf "$work"' EXIT
+  git clone https://github.com/nano-ecosystem/nano.git "$work/nano"
+  cd "$work/nano"
+  git checkout --detach 6aab2b0d524b461e4667b0c8133d4e5e28d95c19
+  bash examples/operator/tools.sh "$work/bin"
+  PATH="$work/bin:$PATH" bash examples/operator/smoke.sh
+)
+```
+
+スクリプトはツールを検証し、現在のコミットから 2 つのバイナリをビルドして、固有のタグを付けたイメージを新しい kind クラスターに読み込みます。固定した Chart、CRD、Webhook とクラスター全体の RBAC はこの環境だけに導入し、Kruise デーモンは無効にします。`nano-demo` の Pod にはリソース上限を設け、API トークンはマウントしません。各ロールが専用の一時 Secret を使ってノード間 mTLS を行います。クライアントとプローブのポートは対象外です。ループバックでのみ転送してください。
+
+| [YAML](https://github.com/nano-ecosystem/nano/tree/6aab2b0d524b461e4667b0c8133d4e5e28d95c19/examples/operator) | Service | HTTP |
+| --- | --- | --- |
+| [WebSocket](https://github.com/nano-ecosystem/nano/blob/6aab2b0d524b461e4667b0c8133d4e5e28d95c19/examples/operator/lobby.yaml) | `lobby:3250/nano` | `:3250/web/` |
+| [Seed](https://github.com/nano-ecosystem/nano/blob/6aab2b0d524b461e4667b0c8133d4e5e28d95c19/examples/operator/seed.yaml) | `seed:34567` | `:18080/readyz` · `:12345/web/` |
+| [Domain](https://github.com/nano-ecosystem/nano/blob/6aab2b0d524b461e4667b0c8133d4e5e28d95c19/examples/operator/domain.yaml) | `domain:34580` | `:18082/readyz` |
+| [Edge](https://github.com/nano-ecosystem/nano/blob/6aab2b0d524b461e4667b0c8133d4e5e28d95c19/examples/operator/edge.yaml) | `edge:34570` · TCP/WS `:24590` · ID 2 | `:18081/readyz` |
+
+サーバーの厳密な検証後、各 CloneSet が最新の世代を認識し、更新したレプリカが準備完了になるまで待ちます。`replicas: invalid` は拒否される必要があります。イベントと `/stats` で `clusterMTLS`、3 メンバー、Edge のリモートサービスを確認します。WebSocket クライアント 2 台で参加と配信を確認後、切断して単体版の Pod を置き換えます。UID の変更を確認して再試行します。クラスターでは TCP と WebSocket でログイン、プッシュ、残高、セッションの解放を検証します。
+
+反映が進まない場合は、コントローラーのデプロイ状況、イメージタグ、Secret のマウント、証明書 SAN と DNS 名の一致を確認してください。ReCreate では中断が発生し、ルームやセッションは復元されません。終了には 30 秒の猶予を設けます。終了時は作成したクラスター、一時ファイル、固有タグのイメージのみ削除します。単体チャットのプローブは `/web/` です。Tadpole とカスタムルーティングはローカル用で Operator マニフェストはありません。
+
+[Dockerfile](https://github.com/nano-ecosystem/nano/tree/6aab2b0d524b461e4667b0c8133d4e5e28d95c19/examples/operator/Dockerfile) · [Secrets](https://github.com/nano-ecosystem/nano/blob/6aab2b0d524b461e4667b0c8133d4e5e28d95c19/examples/operator/certs.sh) · [CI](https://github.com/nano-ecosystem/nano/blob/6aab2b0d524b461e4667b0c8133d4e5e28d95c19/examples/operator/smoke.sh) · [Compose](https://github.com/nano-ecosystem/nano/tree/6aab2b0d524b461e4667b0c8133d4e5e28d95c19/examples/cluster)
 
 ## Kubernetes デプロイメント例
 

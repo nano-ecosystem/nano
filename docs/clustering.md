@@ -179,6 +179,8 @@ When `WithDiscovery` is configured, nodes register directly with your discovery 
 
 Core defines `cluster.Discovery`. Supply your own registry adapter. Discovery tracks peers; it does not install an Operator or reconcile Kubernetes workloads.
 
+[OpenKruise](./observability_and_operations.md) reconciles Pods, not Nano sessions. The example uses a separate Service and certificate per cluster role. Keep one replica per advertised name. Each additional Edge needs a new Service, identity and unique node ID.
+
 ## Preview: Seed HA with your own store
 
 The single-Seed default needs no database. Never load balance independent Seeds. HA is opt-in for v0.13, not v0.12.0. Try the [local CLI walkthrough](./cli.md) before deploying.
