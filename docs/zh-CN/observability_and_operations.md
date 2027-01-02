@@ -18,7 +18,8 @@ make e2e-examples-cluster
 | 内置 | [客户端 TLS](./transports_and_security.md) · [Seed / Edge / Domain](./clustering.md) · [`/readyz`](./configuration_reference.md) |
 | 生态已发布 | [Go SDK v0.1.0](https://github.com/nano-ecosystem/nano-client-go/releases/tag/v0.1.0) |
 | 需要适配器 | [外部注册中心 (`cluster.Discovery`)](./clustering.md) |
-| 规划中 | [Operator](https://github.com/nano-ecosystem/nano/issues/275) · [KCP / QUIC](https://github.com/nano-ecosystem/nano/issues/280) |
+| 已验证示例 | [OpenKruise 1.9.3](https://github.com/openkruise/kruise/releases/tag/v1.9.3) · [#275](https://github.com/nano-ecosystem/nano/issues/275) |
+| 规划中 | [KCP / QUIC](https://github.com/nano-ecosystem/nano/issues/280) |
 
 **[预览：使用自有存储实现 Seed 高可用](./clustering.md)** — 预览：需要 mTLS 和 Seed 存储适配器。 在 Edge 或 Domain 的 `/stats` 中查看 `seed` 下的主节点、任期、修订号、节点角色和新鲜度。无法确认主节点时，`stale: true`，不返回 leader 字段，`/readyz` 返回 503，拒绝新客户端，已有节点间的直连路由保留。游戏状态不会自动复制。迁移时另建集群并排空旧连接，回滚时切回隔离的旧配置。 [#277](https://github.com/nano-ecosystem/nano/issues/277)
 
@@ -109,6 +110,40 @@ nano.WithMetrics(&cluster.MetricsHooks{
 4. 在 Edge/Unified 节点上排空活跃客户端会话，向各会话访问过的所有 Domain 节点投递 `SessionClosed` 通知（触发同车道的 `component.SessionCloser` 清理），并关闭客户端连接。
 5. 向 Seed 节点（或外部 `cluster.Discovery`）注销当前节点。
 6. 关闭出向 gRPC 连接池、客户端监听器与 HTTP 健康检查服务，调用 `grpc.Server.GracefulStop()`，并排空组件调度车道与 `scheduler.Close()`。
+
+## 通过 Operator 部署两个 Demo
+
+请在临时 Linux amd64 主机上使用干净的代码副本，准备 Docker、Go 1.26+、C 编译器、Bash、curl、Git、jq、tar、sha256sum 和 OpenSSL 3+。这里用的是第三方控制器，不是 Nano 自研的 CRD。CLI 读取 `nano.yaml`，Kubernetes 读取下方 Service 和 CloneSet 清单。普通 Deployment 不属于 Operator 示例。
+
+[OpenKruise 1.9.3](https://github.com/openkruise/kruise/releases/tag/v1.9.3) · [Chart 1.9.3](https://github.com/openkruise/charts/releases/tag/kruise-1.9.3) · `apps.kruise.io/v1alpha1` / `CloneSet` · kind 0.33.0 · Kubernetes 1.35.8 · Helm 3.22.2
+
+```bash
+(
+  set -e
+  work=$(mktemp -d)
+  trap 'rm -rf "$work"' EXIT
+  git clone https://github.com/nano-ecosystem/nano.git "$work/nano"
+  cd "$work/nano"
+  git checkout --detach 6aab2b0d524b461e4667b0c8133d4e5e28d95c19
+  bash examples/operator/tools.sh "$work/bin"
+  PATH="$work/bin:$PATH" bash examples/operator/smoke.sh
+)
+```
+
+脚本校验工具，从当前提交编译两个程序，把带唯一标签的镜像加载到新建的 kind 集群。只在这个集群中安装固定版本的 Chart、CRD、Webhook 和集群级 RBAC，关闭 Kruise 守护进程。`nano-demo` 下的 Pod 设有资源上限，不挂载 API 令牌。每个集群角色挂载独立的临时 Secret，用于节点间 mTLS。它不保护客户端和探针端口，只通过回环地址做端口转发。
+
+| [YAML](https://github.com/nano-ecosystem/nano/tree/6aab2b0d524b461e4667b0c8133d4e5e28d95c19/examples/operator) | Service | HTTP |
+| --- | --- | --- |
+| [WebSocket](https://github.com/nano-ecosystem/nano/blob/6aab2b0d524b461e4667b0c8133d4e5e28d95c19/examples/operator/lobby.yaml) | `lobby:3250/nano` | `:3250/web/` |
+| [Seed](https://github.com/nano-ecosystem/nano/blob/6aab2b0d524b461e4667b0c8133d4e5e28d95c19/examples/operator/seed.yaml) | `seed:34567` | `:18080/readyz` · `:12345/web/` |
+| [Domain](https://github.com/nano-ecosystem/nano/blob/6aab2b0d524b461e4667b0c8133d4e5e28d95c19/examples/operator/domain.yaml) | `domain:34580` | `:18082/readyz` |
+| [Edge](https://github.com/nano-ecosystem/nano/blob/6aab2b0d524b461e4667b0c8133d4e5e28d95c19/examples/operator/edge.yaml) | `edge:34570` · TCP/WS `:24590` · ID 2 | `:18081/readyz` |
+
+服务端严格校验清单后，等待每个 CloneSet 的观测代次与最新配置一致且新副本就绪。负例 `replicas: invalid` 必须被拒绝。查看事件和 `/stats`，检查 `clusterMTLS`、三个成员及 Edge 远端服务。测试让两个 WebSocket 客户端加入聊天室并接收广播，断开后替换单机 Pod，确认 UID 已变再重复收发。分布式用例通过 TCP 和 WebSocket 验证登录、推送、余额与会话清理。
+
+若控制器迟迟未完成调谐，检查控制器部署、镜像标签、Secret 挂载和证书 SAN 与 DNS 名称是否匹配。ReCreate 会短暂中断服务，不恢复房间或会话。为优雅停机留出 30 秒。退出时只清理本次临时集群、文件和带唯一标签的镜像。单机聊天用 `/web/` 做探针。Tadpole 与自定义路由仍是本地示例，未提供 Operator 清单。
+
+[Dockerfile](https://github.com/nano-ecosystem/nano/tree/6aab2b0d524b461e4667b0c8133d4e5e28d95c19/examples/operator/Dockerfile) · [Secrets](https://github.com/nano-ecosystem/nano/blob/6aab2b0d524b461e4667b0c8133d4e5e28d95c19/examples/operator/certs.sh) · [CI](https://github.com/nano-ecosystem/nano/blob/6aab2b0d524b461e4667b0c8133d4e5e28d95c19/examples/operator/smoke.sh) · [Compose](https://github.com/nano-ecosystem/nano/tree/6aab2b0d524b461e4667b0c8133d4e5e28d95c19/examples/cluster)
 
 ## Kubernetes 部署示例
 

@@ -179,6 +179,8 @@ type Discovery interface {
 
 核心提供 `cluster.Discovery` 介面，需自行提供登錄服務的介接程式。服務探索只追蹤節點，不會安裝 Operator，也不會管理 Kubernetes 工作負載。
 
+[OpenKruise 部署範例](./observability_and_operations.md)管理的是 Pod，而非 Nano 工作階段。每個叢集角色都有獨立的 Service 與憑證。每個公告位址只對應一個副本。新增 Edge 時需配置新的 Service、憑證身分與唯一節點 ID。
+
 ## 預覽：使用自有儲存實現 Seed 高可用性
 
 預設單一 Seed 不需要資料庫。請勿以負載平衡器串接獨立的 Seed。HA 是 v0.13 的選用功能，v0.12.0 不支援。請先用 [CLI 在本機演練](./cli.md)。

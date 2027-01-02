@@ -271,6 +271,12 @@ describe('Development and deployment workflows', () => {
       expect(clustering).toContain('nano.WithSeedHA(cluster.SeedHA{');
       expect(clustering).toContain('Store: store');
       expect(clustering).toContain('v0.12.0');
+      expect(clustering).toContain('OpenKruise');
+      expect(ops).toContain('https://github.com/openkruise/kruise/releases/tag/v1.9.3');
+      expect(ops).toContain('bash examples/operator/smoke.sh');
+      for (const role of ['lobby', 'seed', 'domain', 'edge']) {
+        expect(ops).toContain('/examples/operator/' + role + '.yaml');
+      }
       for (const issue of [275, 277, 280]) {
         expect(ops).toContain(`https://github.com/nano-ecosystem/nano/issues/${issue}`);
       }

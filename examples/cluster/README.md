@@ -44,3 +44,9 @@ go build
 ```
 
 Open `http://127.0.0.1:12345/web/` in multiple browser tabs to chat across the cluster.
+
+## Operator deployment
+
+Use the [OpenKruise walkthrough](../operator/README.md) to run this demo in an isolated kind cluster.
+The controller manages Pods, not sessions. The [operations guide](https://nanogg.dev/docs/observability_and_operations/)
+explains the Services, credentials, rollout checks and limitations.

@@ -179,6 +179,8 @@ type Discovery interface {
 
 核心提供 `cluster.Discovery` 接口，注册中心适配器由使用方提供。服务发现只跟踪节点，不会安装 Operator，也不会管理 Kubernetes 工作负载。
 
+[OpenKruise 部署示例](./observability_and_operations.md)管理的是 Pod，不是 Nano 会话。每个集群角色有独立的 Service 和证书，每个通告地址只对应一个副本。增加 Edge 时要分配新的 Service、证书身份和唯一节点 ID。
+
 ## 预览：使用自有存储实现 Seed 高可用
 
 默认单 Seed 无需数据库。多个独立 Seed 不能靠负载均衡实现高可用。HA 是 v0.13 的可选功能，v0.12.0 不支持。先用 [CLI 在本地演练](./cli.md)。

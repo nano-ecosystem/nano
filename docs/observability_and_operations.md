@@ -18,7 +18,8 @@ make e2e-examples-cluster
 | Built in | [Client TLS](./transports_and_security.md) · [Seed / Edge / Domain](./clustering.md) · [`/readyz`](./configuration_reference.md) |
 | Ecosystem release | [Go SDK v0.1.0](https://github.com/nano-ecosystem/nano-client-go/releases/tag/v0.1.0) |
 | Requires an adapter | [External registry (`cluster.Discovery`)](./clustering.md) |
-| Planned | [Operator](https://github.com/nano-ecosystem/nano/issues/275) · [KCP / QUIC](https://github.com/nano-ecosystem/nano/issues/280) |
+| Tested example | [OpenKruise 1.9.3](https://github.com/openkruise/kruise/releases/tag/v1.9.3) · [#275](https://github.com/nano-ecosystem/nano/issues/275) |
+| Planned | [KCP / QUIC](https://github.com/nano-ecosystem/nano/issues/280) |
 
 **[Preview: Seed HA with your own store](./clustering.md)** — Preview: requires mTLS and an adapter on Seeds. On Edge or Domain, check `/stats` → `seed` for leader, epoch, revision, peer roles and freshness. No confirmed leader means `stale: true`, no leader field, HTTP 503 on `/readyz` and rejection of new clients; existing direct routes remain available. This does not replicate game state. Migrate in a separate cluster and drain; to roll back, return to the old isolated configuration. [#277](https://github.com/nano-ecosystem/nano/issues/277)
 
@@ -109,6 +110,40 @@ When a Nano process receives `SIGINT`, `SIGQUIT`, or `SIGTERM` (or when `nano.Sh
 4. On Edge/Unified nodes, drains active client sessions, delivers `SessionClosed` to all visited Domain nodes (triggering same-lane `component.SessionCloser` cleanup), and closes client connections.
 5. Unregisters the node from the Seed node (or external `cluster.Discovery`).
 6. Closes outbound gRPC connection pools, client listeners, HTTP health server, calls `grpc.Server.GracefulStop()`, and drains component scheduler lanes alongside `scheduler.Close()`.
+
+## Deploy both demos using an Operator
+
+Use a clean checkout on a disposable Linux amd64 host with Docker, Go 1.26+, a C compiler, Bash, curl, Git, jq, tar, sha256sum and OpenSSL 3+. This is a third-party controller, not a Nano CRD. The CLI reads `nano.yaml`; Kubernetes reads the Service and CloneSet manifests below. A plain Deployment is not an Operator.
+
+[OpenKruise 1.9.3](https://github.com/openkruise/kruise/releases/tag/v1.9.3) · [Chart 1.9.3](https://github.com/openkruise/charts/releases/tag/kruise-1.9.3) · `apps.kruise.io/v1alpha1` / `CloneSet` · kind 0.33.0 · Kubernetes 1.35.8 · Helm 3.22.2
+
+```bash
+(
+  set -e
+  work=$(mktemp -d)
+  trap 'rm -rf "$work"' EXIT
+  git clone https://github.com/nano-ecosystem/nano.git "$work/nano"
+  cd "$work/nano"
+  git checkout --detach 6aab2b0d524b461e4667b0c8133d4e5e28d95c19
+  bash examples/operator/tools.sh "$work/bin"
+  PATH="$work/bin:$PATH" bash examples/operator/smoke.sh
+)
+```
+
+The script verifies the tools, builds the two binaries from the checked-out commit and loads one uniquely tagged image into a new kind cluster. It installs the pinned chart, CRDs, webhooks and cluster-wide RBAC in that cluster only, with the Kruise daemon disabled. The `nano-demo` Pods have resource limits and no API token. Each cluster role mounts a distinct temporary Secret for inter-node mTLS. The client and probe ports are not secured by it. Use loopback port forwarding only.
+
+| [YAML](https://github.com/nano-ecosystem/nano/tree/6aab2b0d524b461e4667b0c8133d4e5e28d95c19/examples/operator) | Service | HTTP |
+| --- | --- | --- |
+| [WebSocket](https://github.com/nano-ecosystem/nano/blob/6aab2b0d524b461e4667b0c8133d4e5e28d95c19/examples/operator/lobby.yaml) | `lobby:3250/nano` | `:3250/web/` |
+| [Seed](https://github.com/nano-ecosystem/nano/blob/6aab2b0d524b461e4667b0c8133d4e5e28d95c19/examples/operator/seed.yaml) | `seed:34567` | `:18080/readyz` · `:12345/web/` |
+| [Domain](https://github.com/nano-ecosystem/nano/blob/6aab2b0d524b461e4667b0c8133d4e5e28d95c19/examples/operator/domain.yaml) | `domain:34580` | `:18082/readyz` |
+| [Edge](https://github.com/nano-ecosystem/nano/blob/6aab2b0d524b461e4667b0c8133d4e5e28d95c19/examples/operator/edge.yaml) | `edge:34570` · TCP/WS `:24590` · ID 2 | `:18081/readyz` |
+
+After strict server validation, wait for each CloneSet’s observed generation and updated ready count. The invalid `replicas: invalid` control must fail. Inspect events and `/stats` for `clusterMTLS`, all three members and the Edge’s remote services. The test joins two WebSocket clients, verifies a broadcast, drains them and replaces the standalone Pod. It checks a new UID and repeats the exchange. The clustered test covers login, pushes, balance and session cleanup over TCP and WebSocket.
+
+If reconciliation stalls, check the controller rollout, image tag, Secret mounts and DNS names against the certificate SANs. ReCreate can interrupt traffic and does not restore rooms or sessions. Allow 30 s for termination. Cleanup removes only the temporary cluster, files and tagged image. The standalone chat uses `/web/` as its probe. Tadpole and custom routing remain local examples without Operator YAML.
+
+[Dockerfile](https://github.com/nano-ecosystem/nano/tree/6aab2b0d524b461e4667b0c8133d4e5e28d95c19/examples/operator/Dockerfile) · [Secrets](https://github.com/nano-ecosystem/nano/blob/6aab2b0d524b461e4667b0c8133d4e5e28d95c19/examples/operator/certs.sh) · [CI](https://github.com/nano-ecosystem/nano/blob/6aab2b0d524b461e4667b0c8133d4e5e28d95c19/examples/operator/smoke.sh) · [Compose](https://github.com/nano-ecosystem/nano/tree/6aab2b0d524b461e4667b0c8133d4e5e28d95c19/examples/cluster)
 
 ## Kubernetes Deployment Example
 

@@ -179,6 +179,8 @@ type Discovery interface {
 
 코어는 `cluster.Discovery` 인터페이스를 제공합니다. 레지스트리 어댑터는 직접 준비하세요. 서비스 검색은 노드를 추적하지만 Operator를 설치하거나 Kubernetes 워크로드를 관리하지는 않습니다.
 
+[OpenKruise 예제](./observability_and_operations.md)는 Nano 세션이 아니라 Pod를 관리합니다. 각 역할에 별도 Service와 인증서를 사용하고 공지 주소당 복제본을 하나만 유지하세요. Edge를 추가할 때는 새 Service, 인증서와 고유한 노드 ID가 필요합니다.
+
 ## 미리 보기: 자체 저장소를 이용한 Seed 고가용성
 
 기본 단일 Seed에는 데이터베이스가 필요 없습니다. 독립적인 Seed 여러 개를 로드 밸런서로 묶지 마세요. HA는 v0.13에서 선택할 수 있으며 v0.12.0에서는 지원하지 않습니다. 먼저 [CLI로 로컬에서 실습](./cli.md)하세요.
