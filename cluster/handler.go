@@ -31,6 +31,7 @@ import (
 	"net"
 	"reflect"
 	"runtime/debug"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -61,7 +62,8 @@ type rpcHandler func(session *session.Session, msg *message.Message, noCopy bool
 type callHandler func(ctx context.Context, s *session.Session, route string, req, resp any) error
 
 // RemoteServiceRoute selects which remote cluster member handles a
-// request for service on behalf of session. Returning nil drops the request.
+// request for service on behalf of session. The membership snapshot and
+// its entries are read-only. Returning nil drops the request.
 type RemoteServiceRoute func(service string, session *session.Session, members []*clusterpb.MemberInfo) *clusterpb.MemberInfo
 
 func computeDictVersion(dict map[string]uint16) string {
@@ -247,23 +249,27 @@ func (h *Handler) initRemoteService(members []*clusterpb.MemberInfo) {
 	}
 }
 
+func memberIndex(members []*clusterpb.MemberInfo, addr string) int {
+	return slices.IndexFunc(members, func(m *clusterpb.MemberInfo) bool {
+		return m.ServiceAddr == addr
+	})
+}
+
 func (h *Handler) addRemoteService(member *clusterpb.MemberInfo) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
 	for _, s := range member.Services {
 		log.Println("Register remote service:", s)
-		existing := h.remoteServices[s]
-		replaced := false
-		for i, m := range existing {
-			if m.ServiceAddr == member.ServiceAddr {
-				existing[i] = member
-				replaced = true
-				break
-			}
-		}
-		if !replaced {
-			h.remoteServices[s] = append(existing, member)
+		// Selectors may still be reading the previous snapshot outside the lock.
+		members := h.remoteServices[s]
+		i := memberIndex(members, member.ServiceAddr)
+		if i < 0 {
+			h.remoteServices[s] = append(slices.Clip(members), member)
+		} else {
+			next := slices.Clone(members)
+			next[i] = member
+			h.remoteServices[s] = next
 		}
 	}
 }
@@ -273,16 +279,14 @@ func (h *Handler) delMember(addr string) {
 	defer h.mu.Unlock()
 
 	for name, members := range h.remoteServices {
-		filtered := members[:0]
-		for _, m := range members {
-			if m.ServiceAddr != addr {
-				filtered = append(filtered, m)
-			}
+		i := memberIndex(members, addr)
+		if i < 0 {
+			continue
 		}
-		if len(filtered) == 0 {
+		if len(members) == 1 {
 			delete(h.remoteServices, name)
 		} else {
-			h.remoteServices[name] = filtered
+			h.remoteServices[name] = slices.Delete(slices.Clone(members), i, i+1)
 		}
 	}
 }
@@ -513,15 +517,27 @@ func (h *Handler) selectRemoteAddr(s *session.Session, route string) (string, er
 	if addr, found := s.Router().Find(service); found {
 		return addr, nil
 	}
-	if h.currentNode.RemoteServiceRoute != nil {
-		member := h.currentNode.RemoteServiceRoute(service, s, members)
+	var addr string
+	if selectPeer := h.currentNode.RemoteServiceRoute; selectPeer != nil {
+		member := selectPeer(service, s, members)
 		if member == nil {
 			return "", fmt.Errorf("cluster: custom remote service route returned nil for %s", route)
 		}
-		s.Router().Bind(service, member.ServiceAddr)
-		return member.ServiceAddr, nil
+		addr = member.ServiceAddr
+	} else {
+		addr = members[rand.IntN(len(members))].ServiceAddr
 	}
-	addr := members[rand.IntN(len(members))].ServiceAddr
+
+	// DelMember removes the peer before clearing sticky routes. Revalidate and
+	// bind together so a slow selector cannot put a removed peer back. Never
+	// hold this lock across the callback or retry an application request.
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	current := h.remoteServices[service]
+	// A different backing array means the snapshot changed while selecting.
+	if len(current) == 0 || (&current[0] != &members[0] && memberIndex(current, addr) < 0) {
+		return "", fmt.Errorf("cluster: selected member for %s left during routing", route)
+	}
 	s.Router().Bind(service, addr)
 	return addr, nil
 }
