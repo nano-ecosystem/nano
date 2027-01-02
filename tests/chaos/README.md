@@ -9,7 +9,7 @@ Use Go 1.26+, a race-enabled toolchain and Make on Linux or macOS:
 
 ```sh
 go test -race ./tests/chaos      # synthetic negative controls; no subprocesses
-make chaos-smoke                # also run the native process test
+make chaos-smoke                # also run the native process tests
 make chaos-smoke CHAOS_RUNS=3   # repeat from a clean topology
 ```
 
@@ -24,6 +24,19 @@ detector into a temporary directory. It allocates loopback ports in
 redirects and signals only processes it starts. It takes no external
 cluster addresses or process IDs. Run on an isolated development host or
 CI worker; do not share its port range with production processes.
+
+## Demo process checks
+
+The same target launches the real custom routing Seed, Edge and Domain.
+It verifies discovery, a TCP login, a routed message and push, and session
+cleanup on disconnect. A separate Tadpole check holds its port to require
+a clear startup failure, then releases it, compares the served index with
+the on-disk asset and completes a WebSocket game handshake. These are
+startup and cleanup checks, not evidence of multi-Seed failover.
+
+Run just the demos with `go test -tags chaos -race -count=1 -run
+'Test(CustomRouteProcesses|TadpoleProcess)' ./tests/chaos`. In CI their
+graceful exits flush the same native counters as the outage control.
 
 ## What a pass means
 

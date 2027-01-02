@@ -38,3 +38,21 @@ func TestShardMembership(t *testing.T) {
 		t.Fatal("incorrect recipients")
 	}
 }
+
+func TestClosedShardRejectsWork(t *testing.T) {
+	r := newChatRoomService()
+	s, entity := nanotest.NewSession()
+	if err := r.JoinRoom(t.Context(), s, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.group.Close(); err != nil {
+		t.Fatal(err)
+	}
+	r.userDisconnected(s)
+	if err := r.JoinRoom(t.Context(), s, nil); err == nil {
+		t.Fatal("closed shard accepted member")
+	}
+	if err := r.SyncMessage(t.Context(), s, &SyncMessage{}); err == nil || entity.FindResponseByRoute("onMessage") != nil || r.group.Count() != 0 {
+		t.Fatal("closed shard delivered a message")
+	}
+}
