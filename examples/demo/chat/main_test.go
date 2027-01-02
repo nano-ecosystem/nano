@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"testing"
 
 	"github.com/nano-ecosystem/nano/codec"
@@ -70,5 +71,30 @@ func TestRoomMembershipAndTraffic(t *testing.T) {
 	}
 	if st.inboundBytes != 2 || st.outboundBytes != 3 {
 		t.Fatal("wrong byte totals")
+	}
+}
+
+type rejectingPeer struct{ *nanotest.NetworkEntity }
+
+func (*rejectingPeer) Push(string, any) error { return errors.New("disconnected") }
+
+func TestJoinFailuresLeaveMembershipUnchanged(t *testing.T) {
+	old := env.Codec
+	env.Codec = codec.JSON()
+	t.Cleanup(func() { env.Codec = old })
+	manager := NewRoomManager()
+	peer := &rejectingPeer{NetworkEntity: nanotest.NewNetworkEntity()}
+	for _, s := range []*session.Session{session.NewWithID(-1, peer), session.New(peer)} {
+		if reply, err := manager.Join(t.Context(), s, nil); err == nil || reply != nil || manager.rooms[testRoomID].group.Count() != 0 {
+			t.Fatalf("admitted failed join: %v %v", reply, err)
+		}
+	}
+	room := manager.rooms[testRoomID]
+	if err := room.group.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, _ := nanotest.NewSession()
+	if reply, err := manager.Join(t.Context(), s, nil); err == nil || reply != nil || room.group.Count() != 0 {
+		t.Fatal("closed room admitted user")
 	}
 }

@@ -107,18 +107,24 @@ func (p player) probe(t *testing.T, phase string) {
 	}
 }
 
-// TestSeedOutage is the single-Seed control, not a leader election test.
-// It intentionally keeps the Seed dead across multiple heartbeat intervals.
-func TestSeedOutage(t *testing.T) {
+func buildFixture(t *testing.T, target string) string {
+	t.Helper()
 	bin := filepath.Join(t.TempDir(), "node")
 	args := []string{"build", "-race", "-o", bin}
 	if os.Getenv("NANO_CHAOS_COVERDIR") != "" {
 		args = append(args, "-cover", "-covermode=atomic", "-coverpkg=github.com/nano-ecosystem/nano/...")
 	}
-	build := exec.CommandContext(t.Context(), "go", append(args, "../e2e/app")...)
+	build := exec.CommandContext(t.Context(), "go", append(args, target)...)
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build fixture: %v\n%s", err, out)
 	}
+	return bin
+}
+
+// TestSeedOutage is the single-Seed control, not a leader election test.
+// It intentionally keeps the Seed dead across multiple heartbeat intervals.
+func TestSeedOutage(t *testing.T) {
+	bin := buildFixture(t, "../e2e/app")
 	t.Run("plaintext", func(t *testing.T) { exerciseSeedOutage(t, bin, nil) })
 	hosts := map[string]string{"seed": "127.0.0.1", "room-1": "127.0.0.1", "room-2": "127.0.0.1", "edge-1": "127.0.0.1", "edge-2": "127.0.0.1", "late-chat": "127.0.0.1"}
 	files, err := devcert.Prepare(t.TempDir(), hosts, false, time.Now())
