@@ -58,6 +58,10 @@ type (
 	// agent implements session.NetworkEntity and session.Kicker for a directly
 	// connected client.
 	agent struct {
+		// HA mirror receipts are guarded by the owning Node mutex.
+		mirrors        map[string]struct{}
+		closingMirrors bool
+
 		session  *session.Session
 		conn     net.Conn
 		writeMu  sync.Mutex

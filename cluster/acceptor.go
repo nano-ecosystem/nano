@@ -42,6 +42,7 @@ func (r remoteAddr) String() string  { return string(r) }
 // session.BatchPusher, and session.Caller on domain nodes, forwarding pushes,
 // responses, close/kick requests, session sync, and RPC calls over gRPC.
 type acceptor struct {
+	receipt     mirrorReceipt
 	sid         int64
 	edgeClient  clusterpb.MemberClient
 	session     *session.Session

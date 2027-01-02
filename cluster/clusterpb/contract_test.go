@@ -30,6 +30,7 @@ func TestWireContracts(t *testing.T) {
 		names string
 	}{
 		{m, "label serviceAddr services"},
+		{&pb.MirrorRequest{SessionId: sid, ServiceAddr: m.ServiceAddr}, "sessionId serviceAddr"},
 		{&pb.Incarnation{NodeId: "room", BootId: "boot", Info: m}, "nodeId bootId info"},
 		{&pb.MembershipRequest{Cluster: "eu", Member: &pb.Incarnation{Info: m}, Epoch: 42, Revision: 3, Leave: true}, "cluster member epoch revision leave"},
 		{&pb.MembershipView{Cluster: "eu", SeedId: "a", Epoch: 42, Revision: 3, Active: true, Members: []*pb.Incarnation{{Info: m}}}, "cluster seedId epoch revision active members"},
@@ -111,6 +112,7 @@ func TestUnimplementedRPCs(t *testing.T) {
 		observed <- info.FullMethod
 		return next(ctx, req)
 	}))
+	pb.RegisterMirrorRegistryServer(server, pb.UnimplementedMirrorRegistryServer{})
 	pb.RegisterSeedServer(server, pb.UnimplementedSeedServer{})
 	pb.RegisterSeedControlServer(server, pb.UnimplementedSeedControlServer{})
 	pb.RegisterMemberServer(server, pb.UnimplementedMemberServer{})
@@ -125,7 +127,7 @@ func TestUnimplementedRPCs(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = conn.Close() })
-	for name, client := range map[string]any{"SeedControl": pb.NewSeedControlClient(conn), "Seed": pb.NewSeedClient(conn), "Member": pb.NewMemberClient(conn)} {
+	for name, client := range map[string]any{"MirrorRegistry": pb.NewMirrorRegistryClient(conn), "SeedControl": pb.NewSeedControlClient(conn), "Seed": pb.NewSeedClient(conn), "Member": pb.NewMemberClient(conn)} {
 		value := reflect.ValueOf(client)
 		for i := 0; i < value.NumMethod(); i++ {
 			method := value.Method(i)

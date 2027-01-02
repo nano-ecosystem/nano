@@ -24,13 +24,16 @@ import "testing"
 
 func TestAuthorityNegativeControls(t *testing.T) {
 	// Only store-committed events belong in this history, never client reply
-	// times. An epoch starts at the leader record's creation revision.
+	// times. Epochs survive release and are independent of store revisions.
 	good := []commit{
 		{10, 10, "a", elected},
 		{11, 10, "a", mutation},
 		{12, 10, "a", revoked},
 		{15, 15, "b", elected},
 		{18, 15, "b", mutation},
+	}
+	if err := checkAuthority([]commit{{10, 1, "a", elected}, {14, 1, "a", mutation}, {16, 2, "b", elected}, {21, 2, "b", mutation}}); err != nil {
+		t.Fatal("rejected independently sequenced epochs:", err)
 	}
 	if err := checkAuthority(good); err != nil {
 		t.Fatal(err)

@@ -645,20 +645,48 @@ func main() {
 		// TCP is the default transport.
 	}
 
-	switch cfg.role {
-	case "unified":
-		if cfg.clientAddr != "" {
+	if raw := os.Getenv("NANO_CHAOS_SEEDS"); raw != "" {
+		// Force a different downstream shard than the Edge's UID-modulo choice.
+		if cfg.role == "chat" {
+			opts = append(opts, nano.WithRemoteServiceRoute(func(_ string, s *session.Session, members []*clusterpb.MemberInfo) *clusterpb.MemberInfo {
+				if len(members) != 2 {
+					return nil
+				}
+				chosen := deterministicShardRoute("room", s, members)
+				if chosen == members[0] {
+					return members[1]
+				}
+				return members[0]
+			}))
+		}
+		ha, err := chaosHA(cfg, raw)
+		if err != nil {
+			log.Fatal(err)
+		}
+		opts = append(opts, nano.WithSeedHA(ha))
+		switch cfg.role {
+		case "seed":
+			opts = append(opts, nano.WithSeed())
+			defer func() { _ = ha.Store.(*fixtureStore).conn.Close() }()
+		case "edge":
 			opts = append(opts, nano.WithClientAddr(cfg.clientAddr))
 		}
-	case "seed":
-		opts = append(opts, nano.WithSeed())
-	case "edge":
-		opts = append(opts,
-			nano.WithSeedAddr(cfg.seed, 500*time.Millisecond),
-			nano.WithClientAddr(cfg.clientAddr),
-		)
-	case "room", "chat":
-		opts = append(opts, nano.WithSeedAddr(cfg.seed, 500*time.Millisecond))
+	} else {
+		switch cfg.role {
+		case "unified":
+			if cfg.clientAddr != "" {
+				opts = append(opts, nano.WithClientAddr(cfg.clientAddr))
+			}
+		case "seed":
+			opts = append(opts, nano.WithSeed())
+		case "edge":
+			opts = append(opts,
+				nano.WithSeedAddr(cfg.seed, 500*time.Millisecond),
+				nano.WithClientAddr(cfg.clientAddr),
+			)
+		case "room", "chat":
+			opts = append(opts, nano.WithSeedAddr(cfg.seed, 500*time.Millisecond))
+		}
 	}
 
 	log.Printf("Starting e2e-server role=%s label=%s listen=%s client=%s seed=%s health=%s transport=%s",

@@ -41,11 +41,22 @@ jobs:
         if: matrix.name == 'cluster-chaos'
         env:
           CHAOS_RUNS: ${{ github.event_name == 'schedule' && '3' || '1' }}
+          CHAOS_ARTIFACTS: ${{ runner.temp }}/chaos-observations
+          NANO_CHAOS_SEED: ${{ github.event_name == 'schedule' && github.run_id || '278' }}
           NANO_CHAOS_COVERDIR: ${{ runner.temp }}/native
         run: |
-          mkdir -p profiles "$NANO_CHAOS_COVERDIR"
+          mkdir -p profiles "$NANO_CHAOS_COVERDIR" "$CHAOS_ARTIFACTS"
           make chaos-smoke
           go tool covdata textfmt -i="$NANO_CHAOS_COVERDIR" -o=profiles/native.out
+
+      - name: Retain native HA timeline
+        if: always() && matrix.name == 'cluster-chaos'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: seed-ha-timeline
+          path: ${{ runner.temp }}/chaos-observations/**/timeline.txt
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Run instrumented topology and collect counters
         run: bash .github/coverage/e2e.sh "${{ matrix.name }}" "${{ matrix.compose }}" "${{ matrix.test }}"

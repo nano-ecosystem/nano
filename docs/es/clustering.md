@@ -203,6 +203,8 @@ if id == "a" || id == "b" || id == "c" {
 
 En Edge o Domain, consulta `seed` en `/stats` para ver el líder, mandato, revisión, roles y vigencia. Sin líder confirmado, se indica `stale: true`, se omite leader y `/readyz` devuelve 503. Se rechazan clientes nuevos y se mantienen las rutas directas existentes. No se replica el estado del juego. Migra a otro clúster y drena las conexiones. Para revertir, vuelve a la configuración anterior aislada.
 
+Compara `seed.membershipDigest` solo entre nodos con datos vigentes, el mismo mandato y la misma revisión. Si los valores difieren, las listas de miembros no coinciden. En modo HA, cada Domain registra la réplica de sesión por mTLS directamente en el Edge de origen. Se añade una RPC por réplica, no por mensaje. Al desconectar al cliente, la limpieza no depende del Domain intermedio, pero el Edge debe poder contactar con todos los Domain visitados.
+
 ## Contrato de almacenamiento de Seed para adaptadores
 
 El nuevo contrato `cluster.SeedStore` es para adaptadores; no configura Edge ni Domain. La aplicación gestiona el cliente de almacenamiento y solo los Seed necesitan credenciales. El núcleo no incorpora controladores de bases de datos. No basta con admitir transacciones:

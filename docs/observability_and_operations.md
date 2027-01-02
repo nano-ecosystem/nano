@@ -22,6 +22,8 @@ make e2e-examples-cluster
 
 **[Preview: Seed HA with your own store](./clustering.md)** — Preview: requires mTLS and an adapter on Seeds. On Edge or Domain, check `/stats` → `seed` for leader, epoch, revision, peer roles and freshness. No confirmed leader means `stale: true`, no leader field, HTTP 503 on `/readyz` and rejection of new clients; existing direct routes remain available. This does not replicate game state. Migrate in a separate cluster and drain; to roll back, return to the old isolated configuration. [#277](https://github.com/nano-ecosystem/nano/issues/277)
 
+Compare `seed.membershipDigest` only on fresh peers at the same epoch and revision. Different values mean the member lists disagree. In HA mode a Domain records its first session mirror directly with the originating Edge over mTLS. This costs one RPC per mirror, not per message. Disconnect cleanup no longer depends on an intermediate Domain still being online. The Edge must be able to reach every visited Domain.
+
 Inter-node gRPC is plaintext by default. Set `WithClusterMTLS` on **every** Seed, Edge and Domain for mutual TLS 1.3, including discovery peers, reverse pushes and calls. `WithTLS` protects only client ingress. Do not combine cluster mTLS with `WithGRPCOptions`.
 
 Check `clusterMTLS: true` in `/stats` and verify a real request and push. Mixed-mode peers cannot join. Migrate via a separate secured pool, validate it, drain the old pool and switch ingress; switch back for rollback. To rotate, distribute both roots, replace leaves, then remove the old root. Restart each node at every stage to reload files and reconnect.

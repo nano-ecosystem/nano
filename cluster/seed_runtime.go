@@ -2,6 +2,8 @@ package cluster
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"maps"
 	"sync"
@@ -57,11 +59,14 @@ func (n *Node) validateHA() error {
 // SeedStatus is a local observation, not permission to mutate membership.
 // Peers maps configured Seed IDs to leader, standby or unavailable.
 type SeedStatus struct {
-	Leader   string            `json:"leader,omitempty"`
-	Epoch    uint64            `json:"epoch"`
-	Revision uint64            `json:"revision"`
-	Stale    bool              `json:"stale"`
-	Peers    map[string]string `json:"peers"`
+	// MembershipDigest compares complete member snapshots without publishing
+	// their addresses or process IDs. It is diagnostic, not an authorization.
+	MembershipDigest string            `json:"membershipDigest,omitempty"`
+	Leader           string            `json:"leader,omitempty"`
+	Epoch            uint64            `json:"epoch"`
+	Revision         uint64            `json:"revision"`
+	Stale            bool              `json:"stale"`
+	Peers            map[string]string `json:"peers"`
 }
 
 type seedObservation struct {
@@ -190,6 +195,12 @@ func (r *seedReplica) sync(parent context.Context) bool {
 		return false
 	}
 	next.status.Leader, next.status.Epoch, next.status.Revision = got.SeedId, got.Epoch, got.Revision
+	data, err := proto.MarshalOptions{Deterministic: true}.Marshal(&pb.MembershipView{Members: got.Members})
+	if err != nil {
+		return false
+	}
+	digest := sha256.Sum256(data)
+	next.status.MembershipDigest = hex.EncodeToString(digest[:])
 	next.status.Stale = false
 	r.last = got
 	return true

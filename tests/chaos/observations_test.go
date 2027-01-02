@@ -42,7 +42,7 @@ type commit struct {
 // checkAuthority checks the store's linearized history, not a sampling of
 // local isLeader flags. Revisions may skip unrelated store transactions.
 func checkAuthority(events []commit) error {
-	var previous uint64
+	var previous, epoch uint64
 	var owner commit
 	writes := 0
 	for _, event := range events {
@@ -52,9 +52,10 @@ func checkAuthority(events []commit) error {
 		previous = event.revision
 		switch event.kind {
 		case elected:
-			if event.epoch != event.revision {
-				return fmt.Errorf("epoch is not the creation revision: %+v", event)
+			if event.epoch <= epoch {
+				return fmt.Errorf("non-monotonic epoch: %+v", event)
 			}
+			epoch = event.epoch
 			owner = event
 		case revoked, mutation:
 			if owner.writer != event.writer || owner.epoch != event.epoch {

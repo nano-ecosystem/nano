@@ -155,9 +155,13 @@ func TestRequestLifetime(t *testing.T) {
 				t.Fatal(err)
 			}
 			pending(1)
+			reply(b, "second")
 			reply(a, "first")
 			if err := <-first; err != nil {
 				t.Fatal(err)
+			}
+			if c.UnmatchedResponses() != 2 {
+				t.Fatal("missed late or duplicate response")
 			}
 			_, lost := request(ctx, "lost")
 			if err := peer.writeFrame([]byte{byte(packet.Data), 0, 0, 3, byte(message.Response) << 1}); err != nil {

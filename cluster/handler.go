@@ -358,7 +358,7 @@ func (h *Handler) handle(conn net.Conn) {
 
 	defer func() {
 		if h.currentNode != nil && h.currentNode.rpcClient != nil {
-			routedAddrs := a.session.Router().Addresses()
+			routedAddrs := h.currentNode.closeTargets(a.session)
 			if len(routedAddrs) > 0 {
 				request := &clusterpb.SessionClosedRequest{
 					SessionId: a.session.ID(),

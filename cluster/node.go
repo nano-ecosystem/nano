@@ -263,6 +263,9 @@ func (n *Node) initNode(cfg *tls.Config) (err error) {
 		}
 	}()
 	clusterpb.RegisterMemberServer(n.server, n)
+	if n.SeedHA != nil && n.ClientAddr != "" {
+		clusterpb.RegisterMirrorRegistryServer(n.server, &mirrorRegistry{node: n})
+	}
 
 	selfInfo := &clusterpb.MemberInfo{
 		Label:       n.Label,
@@ -396,7 +399,7 @@ func (n *Node) Shutdown() {
 		for _, s := range active {
 			if n.rpcClient != nil {
 				req := &clusterpb.SessionClosedRequest{SessionId: s.ID()}
-				for _, remote := range s.Router().Addresses() {
+				for _, remote := range n.closeTargets(s) {
 					if remote == "" || remote == n.ServiceAddr {
 						continue
 					}
@@ -731,8 +734,15 @@ func (n *Node) findSession(sid int64) *session.Session {
 }
 
 func (n *Node) deleteSession(sid int64) {
+	n.takeSession(sid)
+}
+
+// Remove both indexes in the same critical section as onSessionBound.
+func (n *Node) takeSession(sid int64) *session.Session {
 	n.mu.Lock()
-	if s, ok := n.sessions[sid]; ok {
+	defer n.mu.Unlock()
+	s := n.sessions[sid]
+	if s != nil {
 		delete(n.sessions, sid)
 		if uid := s.UID(); uid > 0 {
 			if set := n.uidSessions[uid]; set != nil {
@@ -743,10 +753,13 @@ func (n *Node) deleteSession(sid int64) {
 			}
 		}
 	}
-	n.mu.Unlock()
+	return s
 }
 
 func (n *Node) findOrCreateSession(sid int64, edgeAddr string, uid int64, clientAddr string) (*session.Session, error) {
+	if n.SeedHA != nil && edgeAddr == n.ServiceAddr {
+		return n.ownedSession(sid)
+	}
 	n.mu.RLock()
 	s, found := n.sessions[sid]
 	n.mu.RUnlock()
@@ -772,6 +785,11 @@ func (n *Node) findOrCreateSession(sid int64, edgeAddr string, uid int64, client
 			n.sessions[sid] = s
 		}
 		n.mu.Unlock()
+	}
+	if n.SeedHA != nil {
+		if err := n.registerMirror(s, edgeAddr); err != nil {
+			return nil, err
+		}
 	}
 	if uid > 0 && s.UID() != uid {
 		_ = s.Bind(uid)
@@ -936,21 +954,21 @@ func (n *Node) removeMember(addr string) {
 		n.cluster.delMember(addr)
 	}
 	// Invalidate sticky routes pointing at the removed member across active sessions.
-	n.mu.RLock()
+	n.mu.Lock()
 	for _, s := range n.sessions {
 		s.Router().DeleteAddress(addr)
+		if a, ok := s.NetworkEntity().(*agent); ok {
+			delete(a.mirrors, addr)
+		}
 	}
-	n.mu.RUnlock()
+	n.mu.Unlock()
 }
 
 // SessionClosed implements clusterpb.MemberServer.
 func (n *Node) SessionClosed(_ context.Context, req *clusterpb.SessionClosedRequest) (*clusterpb.SessionClosedResponse, error) {
-	n.mu.Lock()
-	s, found := n.sessions[req.SessionId]
-	delete(n.sessions, req.SessionId)
-	n.mu.Unlock()
-	if found {
-		if n.rpcClient != nil {
+	if s := n.takeSession(req.SessionId); s != nil {
+		// HA mirrors register directly with the Edge; no recursive fan-out.
+		if n.rpcClient != nil && n.SeedHA == nil {
 			for _, remote := range s.Router().Addresses() {
 				if remote == "" || remote == n.ServiceAddr {
 					continue
@@ -972,11 +990,7 @@ func (n *Node) SessionClosed(_ context.Context, req *clusterpb.SessionClosedRequ
 
 // CloseSession implements clusterpb.MemberServer.
 func (n *Node) CloseSession(_ context.Context, req *clusterpb.CloseSessionRequest) (*clusterpb.CloseSessionResponse, error) {
-	n.mu.Lock()
-	s, found := n.sessions[req.SessionId]
-	delete(n.sessions, req.SessionId)
-	n.mu.Unlock()
-	if found {
+	if s := n.takeSession(req.SessionId); s != nil {
 		if req.Kick || req.Reason != "" {
 			_ = s.Kick(req.Reason)
 		} else {

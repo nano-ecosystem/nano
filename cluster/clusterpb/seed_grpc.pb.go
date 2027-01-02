@@ -123,3 +123,105 @@ var SeedControl_ServiceDesc = grpc.ServiceDesc{
 	Streams:  []grpc.StreamDesc{},
 	Metadata: "seed.proto",
 }
+
+const (
+	MirrorRegistry_Track_FullMethodName = "/clusterpb.MirrorRegistry/Track"
+)
+
+// MirrorRegistryClient is the client API for MirrorRegistry service.
+//
+// For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
+type MirrorRegistryClient interface {
+	Track(ctx context.Context, in *MirrorRequest, opts ...grpc.CallOption) (*MemberHandleResponse, error)
+}
+
+type mirrorRegistryClient struct {
+	cc grpc.ClientConnInterface
+}
+
+func NewMirrorRegistryClient(cc grpc.ClientConnInterface) MirrorRegistryClient {
+	return &mirrorRegistryClient{cc}
+}
+
+func (c *mirrorRegistryClient) Track(ctx context.Context, in *MirrorRequest, opts ...grpc.CallOption) (*MemberHandleResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(MemberHandleResponse)
+	err := c.cc.Invoke(ctx, MirrorRegistry_Track_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// MirrorRegistryServer is the server API for MirrorRegistry service.
+// All implementations must embed UnimplementedMirrorRegistryServer
+// for forward compatibility.
+type MirrorRegistryServer interface {
+	Track(context.Context, *MirrorRequest) (*MemberHandleResponse, error)
+	mustEmbedUnimplementedMirrorRegistryServer()
+}
+
+// UnimplementedMirrorRegistryServer must be embedded to have
+// forward compatible implementations.
+//
+// NOTE: this should be embedded by value instead of pointer to avoid a nil
+// pointer dereference when methods are called.
+type UnimplementedMirrorRegistryServer struct{}
+
+func (UnimplementedMirrorRegistryServer) Track(context.Context, *MirrorRequest) (*MemberHandleResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method Track not implemented")
+}
+func (UnimplementedMirrorRegistryServer) mustEmbedUnimplementedMirrorRegistryServer() {}
+func (UnimplementedMirrorRegistryServer) testEmbeddedByValue()                        {}
+
+// UnsafeMirrorRegistryServer may be embedded to opt out of forward compatibility for this service.
+// Use of this interface is not recommended, as added methods to MirrorRegistryServer will
+// result in compilation errors.
+type UnsafeMirrorRegistryServer interface {
+	mustEmbedUnimplementedMirrorRegistryServer()
+}
+
+func RegisterMirrorRegistryServer(s grpc.ServiceRegistrar, srv MirrorRegistryServer) {
+	// If the following call panics, it indicates UnimplementedMirrorRegistryServer was
+	// embedded by pointer and is nil.  This will cause panics if an
+	// unimplemented method is ever invoked, so we test this at initialization
+	// time to prevent it from happening at runtime later due to I/O.
+	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
+		t.testEmbeddedByValue()
+	}
+	s.RegisterService(&MirrorRegistry_ServiceDesc, srv)
+}
+
+func _MirrorRegistry_Track_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MirrorRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MirrorRegistryServer).Track(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: MirrorRegistry_Track_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MirrorRegistryServer).Track(ctx, req.(*MirrorRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+// MirrorRegistry_ServiceDesc is the grpc.ServiceDesc for MirrorRegistry service.
+// It's only intended for direct use with grpc.RegisterService,
+// and not to be introspected or modified (even as a copy)
+var MirrorRegistry_ServiceDesc = grpc.ServiceDesc{
+	ServiceName: "clusterpb.MirrorRegistry",
+	HandlerType: (*MirrorRegistryServer)(nil),
+	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "Track",
+			Handler:    _MirrorRegistry_Track_Handler,
+		},
+	},
+	Streams:  []grpc.StreamDesc{},
+	Metadata: "seed.proto",
+}

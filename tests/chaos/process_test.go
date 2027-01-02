@@ -42,6 +42,8 @@ import (
 )
 
 type node struct {
+	endpoints                            string
+	channel                              *os.File
 	tls                                  devcert.Files
 	role, label, service, health, client string
 	id                                   int
@@ -84,11 +86,12 @@ func (n *node) release() {
 
 type process struct {
 	*node
-	cmd    *exec.Cmd
-	log    bytes.Buffer
-	done   chan struct{}
-	err    error
-	killed bool
+	cmd     *exec.Cmd
+	log     bytes.Buffer
+	done    chan struct{}
+	err     error
+	killed  bool
+	stopped bool
 }
 
 func (n *node) start(t *testing.T, bin, seed string) *process {
@@ -101,7 +104,11 @@ func (n *node) start(t *testing.T, bin, seed string) *process {
 		args = append(args, "-client-addr", n.client, "-custom-sharding=true")
 	}
 	p := n.launch(t, "", bin, args...)
-	p.waitReady(t)
+	if n.endpoints != "" && n.role == "seed" {
+		p.wait(t, "HA control", func(s cluster.StatsSnapshot) bool { return s.Seed != nil && s.ClusterMTLS })
+	} else {
+		p.waitReady(t)
+	}
 	return p
 }
 
@@ -115,6 +122,13 @@ func (n *node) launch(t *testing.T, dir, bin string, args ...string) *process {
 	p := &process{node: n, cmd: exec.Command(bin, args...), done: make(chan struct{})}
 	p.cmd.Dir = dir
 	p.cmd.Env = []string{"GORACE=halt_on_error=1 atexit_sleep_ms=0"}
+	if n.endpoints != "" {
+		p.cmd.Env = append(p.cmd.Env, "NANO_CHAOS_SEEDS="+n.endpoints)
+		if n.channel != nil {
+			p.cmd.ExtraFiles = []*os.File{n.channel}
+			defer func() { _ = n.channel.Close() }()
+		}
+	}
 	if n.tls.CA != "" {
 		p.cmd.Env = append(p.cmd.Env, "NANO_CLUSTER_CA_FILE="+n.tls.CA, "NANO_CLUSTER_CERT_FILE="+n.tls.Cert, "NANO_CLUSTER_KEY_FILE="+n.tls.Key)
 	}
@@ -148,6 +162,10 @@ func (p *process) kill(t *testing.T) {
 }
 
 func (p *process) stop(t *testing.T) {
+	if p.stopped {
+		return
+	}
+	p.stopped = true
 	t.Helper()
 	select {
 	case <-p.done:

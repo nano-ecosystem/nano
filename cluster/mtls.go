@@ -123,6 +123,8 @@ func (n *Node) clusterTLS() (*tls.Config, error) {
 func (n *Node) verifyMembership(ctx context.Context, req any, _ *grpc.UnaryServerInfo, next grpc.UnaryHandler) (any, error) {
 	var addr string
 	switch r := req.(type) {
+	case *clusterpb.MirrorRequest:
+		addr = r.GetServiceAddr()
 	case *clusterpb.MembershipRequest:
 		if r.GetMember() == nil {
 			return next(ctx, req)
