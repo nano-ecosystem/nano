@@ -113,15 +113,11 @@ func (c *wireCodec) decode(data []byte) (*message.Message, error) {
 	}
 
 	if msg.Type == message.Request || msg.Type == message.Response {
-		var id uint64
-		for i := offset; i < len(data); i++ {
-			b := data[i]
-			id += uint64(b&0x7F) << uint(7*(i-offset))
-			if b < 128 {
-				offset = i + 1
-				break
-			}
+		id, n := binary.Uvarint(data[offset:])
+		if n <= 0 {
+			return nil, errors.New("client: truncated or overflowing message ID")
 		}
+		offset += n
 		msg.ID = id
 	}
 

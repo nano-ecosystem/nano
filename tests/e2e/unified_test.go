@@ -334,18 +334,22 @@ func TestUnifiedHybrid(t *testing.T) {
 		ctx := testCtx(t, 10*time.Second)
 		oldHS := []byte(`{"sys":{"version":"0.5.0"}}`)
 
-		c, err := client.DialTCP(ctx, hybridTCP, client.WithHandshakePayload(oldHS))
-		if err == nil {
-			_ = c.Close()
-			t.Fatalf("expected 501 handshake rejection for old client version")
+		check := func(c *client.Client, err error) {
+			t.Helper()
+			if err == nil {
+				_ = c.Close()
+				t.Fatalf("expected 501 handshake rejection for old client version")
+			}
+			var rej *client.HandshakeRejectedError
+			if !errors.As(err, &rej) {
+				t.Fatalf("expected HandshakeRejectedError, got %T: %v", err, err)
+			}
+			if rej.Result.Code != cluster.HandshakeCodeOldClient {
+				t.Fatalf("expected code %d, got %+v", cluster.HandshakeCodeOldClient, rej.Result)
+			}
 		}
-		var rej *client.HandshakeRejectedError
-		if !errors.As(err, &rej) {
-			t.Fatalf("expected HandshakeRejectedError, got %T: %v", err, err)
-		}
-		if rej.Result.Code != cluster.HandshakeCodeOldClient {
-			t.Fatalf("expected code %d, got %+v", cluster.HandshakeCodeOldClient, rej.Result)
-		}
+		check(client.DialTCP(ctx, hybridTCP, client.WithHandshakePayload(oldHS)))
+		check(client.DialWS(ctx, hybridWS, client.WithHandshakePayload(oldHS)))
 	})
 
 	t.Run("SimultaneousTCPAndWSOnSinglePortWithDictAndUserPayload", func(t *testing.T) {
