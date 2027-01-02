@@ -22,6 +22,7 @@ package nano
 
 import (
 	"context"
+	"maps"
 	"net"
 	"net/http"
 	"net/netip"
@@ -65,6 +66,14 @@ func WithRemoteServiceRoute(route cluster.RemoteServiceRoute) Option {
 	return func(opt *cluster.Options) {
 		opt.RemoteServiceRoute = route
 	}
+}
+
+// WithSeedHA selects authenticated, storage-fenced membership. Use WithSeed
+// on dedicated candidates only. All nodes must use WithClusterMTLS; do not
+// combine WithSeedHA with WithSeedAddr or WithDiscovery.
+func WithSeedHA(cfg cluster.SeedHA) Option {
+	cfg.Seeds = maps.Clone(cfg.Seeds)
+	return func(opt *cluster.Options) { opt.SetSeedHA(cfg) }
 }
 
 // WithSeedAddr configures the seed node address that an edge or domain node

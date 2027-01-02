@@ -68,6 +68,8 @@ type Options struct {
 	Middlewares             []pipeline.Middleware
 	IsSeed                  bool
 	SeedAddr                string
+	SeedHA                  *SeedHA
+	duplicateHA             bool
 	RetryInterval           time.Duration
 	ClientAddr              string
 	Components              *component.Registry
@@ -98,6 +100,8 @@ type Node struct {
 	Options
 	ServiceAddr string // gRPC service listen address
 
+	control   *seedControl
+	replica   *seedReplica
 	cluster   *cluster
 	handler   *Handler
 	server    *grpc.Server
@@ -125,6 +129,9 @@ type Node struct {
 func (n *Node) Startup() error {
 	if n.ServiceAddr == "" {
 		return errors.New("cluster: service address cannot be empty")
+	}
+	if err := n.validateHA(); err != nil {
+		return err
 	}
 	cfg, err := n.clusterTLS()
 	if err != nil {
@@ -205,7 +212,7 @@ func (n *Node) Startup() error {
 // Role returns the node's canonical role under Nano's Unified Node Architecture:
 // "unified", "seed", "edge", or "domain".
 func (n *Node) Role() string {
-	if !n.IsSeed && n.SeedAddr == "" && n.Discovery == nil {
+	if !n.IsSeed && n.SeedAddr == "" && n.Discovery == nil && n.SeedHA == nil {
 		return RoleUnified
 	}
 	if n.IsSeed && n.Discovery == nil {
@@ -228,7 +235,7 @@ func (n *Node) Handler() *Handler {
 func (n *Node) initNode(cfg *tls.Config) (err error) {
 	// Run in unified mode without gRPC when neither seed, seed address, nor
 	// external discovery is configured.
-	if !n.IsSeed && n.SeedAddr == "" && n.Discovery == nil {
+	if !n.IsSeed && n.SeedAddr == "" && n.Discovery == nil && n.SeedHA == nil {
 		return nil
 	}
 
@@ -263,7 +270,11 @@ func (n *Node) initNode(cfg *tls.Config) (err error) {
 		Services:    n.handler.LocalService(),
 	}
 
-	if n.IsSeed && n.Discovery == nil {
+	if n.IsSeed && n.SeedHA != nil {
+		n.control = newSeedControl(*n.SeedHA)
+		clusterpb.RegisterSeedControlServer(n.server, n.control)
+		n.control.start()
+	} else if n.IsSeed && n.Discovery == nil {
 		clusterpb.RegisterSeedServer(n.server, n.cluster)
 		member := &Member{
 			isSeed:     true,
@@ -281,6 +292,12 @@ func (n *Node) initNode(cfg *tls.Config) (err error) {
 		}
 	}()
 
+	if n.SeedHA != nil {
+		if n.IsSeed {
+			return nil
+		}
+		return n.startReplica(selfInfo)
+	}
 	if n.Discovery != nil {
 		n.Discovery.Watch(
 			func(m *clusterpb.MemberInfo) {
@@ -397,7 +414,11 @@ func (n *Node) Shutdown() {
 		}
 	}
 
-	if n.Discovery != nil {
+	if n.control != nil {
+		n.control.stop()
+	} else if n.replica != nil {
+		n.replica.stop()
+	} else if n.Discovery != nil {
 		ctx, cancel := rpcContext()
 		if err := n.Discovery.Unregister(ctx, n.ServiceAddr); err != nil {
 			log.Println("Failed to unregister node from discovery:", err)
@@ -889,6 +910,9 @@ func (n *Node) HandleResponse(_ context.Context, req *clusterpb.ResponseMessage)
 
 // NewMember implements clusterpb.MemberServer.
 func (n *Node) NewMember(_ context.Context, req *clusterpb.NewMemberRequest) (*clusterpb.NewMemberResponse, error) {
+	if n.SeedHA != nil {
+		return nil, legacyUpdate
+	}
 	n.handler.addRemoteService(req.MemberInfo)
 	n.cluster.addMember(req.MemberInfo)
 	return &clusterpb.NewMemberResponse{}, nil
@@ -896,20 +920,27 @@ func (n *Node) NewMember(_ context.Context, req *clusterpb.NewMemberRequest) (*c
 
 // DelMember implements clusterpb.MemberServer.
 func (n *Node) DelMember(_ context.Context, req *clusterpb.DelMemberRequest) (*clusterpb.DelMemberResponse, error) {
+	if n.SeedHA != nil {
+		return nil, legacyUpdate
+	}
 	log.Println("Remove cluster member:", req.String())
+	n.removeMember(req.ServiceAddr)
+	return &clusterpb.DelMemberResponse{}, nil
+}
+
+func (n *Node) removeMember(addr string) {
 	if n.handler != nil {
-		n.handler.delMember(req.ServiceAddr)
+		n.handler.delMember(addr)
 	}
 	if n.cluster != nil {
-		n.cluster.delMember(req.ServiceAddr)
+		n.cluster.delMember(addr)
 	}
 	// Invalidate sticky routes pointing at the removed member across active sessions.
 	n.mu.RLock()
 	for _, s := range n.sessions {
-		s.Router().DeleteAddress(req.ServiceAddr)
+		s.Router().DeleteAddress(addr)
 	}
 	n.mu.RUnlock()
-	return &clusterpb.DelMemberResponse{}, nil
 }
 
 // SessionClosed implements clusterpb.MemberServer.

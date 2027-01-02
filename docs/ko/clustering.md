@@ -179,9 +179,31 @@ type Discovery interface {
 
 코어는 `cluster.Discovery` 인터페이스를 제공합니다. 레지스트리 어댑터는 직접 준비하세요. 서비스 검색은 노드를 추적하지만 Operator를 설치하거나 Kubernetes 워크로드를 관리하지는 않습니다.
 
-## 어댑터 개발자를 위한 Seed 저장소 규약
+## 미리 보기: 자체 저장소를 이용한 Seed 고가용성
 
-**아직 시작 옵션이 아닙니다.** 데이터베이스 없이 내장 Seed 하나를 사용하거나 `cluster.Discovery`로 대체하세요. 같은 Seed를 다시 시작하는 것은 자동 장애 조치가 아닙니다. 독립적인 Seed 여러 개를 로드 밸런서 뒤에 배치하지 마세요. [다중 Seed 배포 및 백엔드 지원](https://github.com/nano-ecosystem/nano/issues/277)은 개발 중입니다.
+단일 Seed에는 데이터베이스가 필요 없습니다. 독립적인 Seed 여러 개를 로드 밸런서 뒤에 두지 마세요. 이 API는 개발 브랜치에만 있고 v0.12.0에는 없습니다. 검증된 저장소 어댑터를 직접 제공해야 하며 CLI에서는 아직 HA를 설정할 수 없습니다.
+
+모든 노드에 같은 클러스터 ID, 서로 다른 Seed 주소 2–32개와 전용 CA를 설정하고 모든 Seed에서 영구 저장소 하나를 공유하세요. 프로세스마다 고유 노드 ID와 호스트 이름에 맞는 인증서를 사용하세요. `WithDiscovery`, `WithSeedAddr`, `WithOnMemberRemoved`와 함께 쓸 수 없습니다. 전용 Seed에만 저장소 자격 증명을 제공합니다. 다음 예시는 설정 조각이며 백엔드 구현은 포함하지 않습니다.
+
+```go
+seeds := map[string]string{
+    "a": "seed-a:4000", "b": "seed-b:4000", "c": "seed-c:4000",
+}
+mtls := nano.WithClusterMTLS(caFile, certFile, keyFile)
+if id == "a" || id == "b" || id == "c" {
+    nano.Listen(seeds[id], mtls, nano.WithSeed(), nano.WithSeedHA(cluster.SeedHA{
+        ClusterID: "arena", NodeID: id, Seeds: seeds, Store: store,
+    }))
+} else {
+    nano.Listen(addr, mtls, nano.WithRegistry(components), nano.WithSeedHA(cluster.SeedHA{
+        ClusterID: "arena", NodeID: id, Seeds: seeds,
+    }))
+}
+```
+
+Edge 또는 Domain의 `/stats`에서 `seed` 항목으로 리더, 임기, 리비전, 역할과 최신 여부를 확인합니다. 리더를 확인하지 못하면 `stale: true`이고 leader 필드가 없으며 `/readyz`는 503을 반환합니다. 새 클라이언트는 거부하고 기존 직접 경로는 유지합니다. 게임 상태는 복제하지 않습니다. 별도 클러스터로 이전하고 연결을 비우세요. 롤백 시 격리한 이전 구성으로 돌아갑니다.
+
+## 어댑터 개발자를 위한 Seed 저장소 규약
 
 새 `cluster.SeedStore`는 어댑터 규약이며 Edge나 Domain 설정이 아닙니다. 애플리케이션이 저장소 클라이언트를 관리하며 Seed만 저장소 자격 증명이 필요합니다. 코어에는 데이터베이스 드라이버 의존성이 없습니다. 트랜잭션 지원만으로는 충분하지 않습니다.
 

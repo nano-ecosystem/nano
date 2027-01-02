@@ -50,7 +50,7 @@ func newCluster(currentNode *Node) *cluster {
 		currentNode: currentNode,
 		stopCh:      make(chan struct{}),
 	}
-	if currentNode.IsSeed {
+	if currentNode.IsSeed && currentNode.SeedHA == nil {
 		c.checkMemberHeartbeat()
 	}
 	return c

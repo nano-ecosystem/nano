@@ -317,6 +317,10 @@ func (h *Handler) RemoteService() []string {
 }
 
 func (h *Handler) handle(conn net.Conn) {
+	if h.currentNode != nil && !h.currentNode.accepting() {
+		_ = conn.Close()
+		return
+	}
 	if filter := env.IPFilter; filter != nil && !filter(conn.RemoteAddr()) {
 		if env.Debug {
 			log.Println(fmt.Sprintf("Rejected connection by IP filter: %s", conn.RemoteAddr()))

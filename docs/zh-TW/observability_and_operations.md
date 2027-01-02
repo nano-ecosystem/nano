@@ -18,7 +18,9 @@ make e2e-examples-cluster
 | 內建 | [用戶端 TLS](./transports_and_security.md) · [Seed / Edge / Domain](./clustering.md) · [`/readyz`](./configuration_reference.md) |
 | 生態系已發布 | [Go SDK v0.1.0](https://github.com/nano-ecosystem/nano-client-go/releases/tag/v0.1.0) |
 | 需要介接程式 | [外部登錄服務 (`cluster.Discovery`)](./clustering.md) |
-| 規劃中 | [Operator](https://github.com/nano-ecosystem/nano/issues/275) · [Seed HA](https://github.com/nano-ecosystem/nano/issues/277) · [KCP / QUIC](https://github.com/nano-ecosystem/nano/issues/280) |
+| 規劃中 | [Operator](https://github.com/nano-ecosystem/nano/issues/275) · [KCP / QUIC](https://github.com/nano-ecosystem/nano/issues/280) |
+
+**[預覽：使用自有儲存實現 Seed 高可用性](./clustering.md)** — 預覽：需要 mTLS 與 Seed 儲存介接器。 在 Edge 或 Domain 的 `/stats` 中查看 `seed` 下的主節點、任期、修訂號、節點角色及資料時效。無法確認主節點時，`stale: true`，不回傳 leader 欄位，`/readyz` 回傳 503，拒絕新用戶端，保留既有的直接路由。遊戲狀態不會自動複寫。移轉時另建叢集並排空舊連線，回復時切回隔離的舊設定。 [#277](https://github.com/nano-ecosystem/nano/issues/277)
 
 節點間 gRPC 預設為明文。請在**所有** Seed、Edge、Domain 啟用 `WithClusterMTLS`，以雙向 TLS 1.3 保護服務探索回傳的節點、反向推播與跨節點呼叫。`WithTLS` 只保護用戶端入口。叢集 mTLS 不可與 `WithGRPCOptions` 混用。
 

@@ -451,3 +451,32 @@ func TestInFlightMembershipWriteAcrossTakeover(t *testing.T) {
 		}
 	})
 }
+
+func TestConfirmNeverExtendsAuthority(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx := t.Context()
+		store := &modelStore{}
+		c := candidate(t, store, "c", "a")
+		if err := c.Confirm(ctx); !errors.Is(err, ErrFenced) {
+			t.Fatal(err)
+		}
+		mustLead(t, c)
+		time.Sleep(lease / 2)
+		if err := c.Confirm(ctx); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(lease / 2)
+		if err := c.Confirm(ctx); !errors.Is(err, ErrFenced) {
+			t.Fatal("confirmation extended a lease")
+		}
+		d := candidate(t, store, "d", "a")
+		mustLead(t, d)
+		store.records["d"] = Record{Version: Version{Cluster: "d", Epoch: 2}}
+		if !errors.Is(d.Confirm(ctx), ErrFenced) {
+			t.Fatal("served read from superseded owner")
+		}
+		if _, ok := d.Current(); ok {
+			t.Fatal("retained superseded grant")
+		}
+	})
+}

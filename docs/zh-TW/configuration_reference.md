@@ -68,6 +68,7 @@ order: 10
 | --- | --- | --- |
 | `WithSeed()` | `false` | 啟用內建 Seed 控制面，負責成員註冊、心跳監控與拓撲廣播。 |
 | `WithSeedAddr(addr string, retryInterval ...time.Duration)` | `""`（重試間隔 `3s`） | Edge 與 Domain 節點用來向其註冊的 Seed 節點位址。 |
+| `WithSeedHA(cfg cluster.SeedHA)` | `nil` | [預覽：需要 mTLS 與 Seed 儲存介接器。](./clustering.md) |
 | `WithLabel(label string)` | `""` | 顯示於叢集中繼資料與 `/stats` 的可讀節點標籤。 |
 | `WithNodeID(nodeID uint64)` | 作業系統 PID | 供多 Edge 節點產生全域唯一 Session ID 使用的 Snowflake 節點 ID（會呼叫 `session.ResetNodeID`）。 |
 | `WithRemoteServiceRoute(route cluster.RemoteServiceRoute)` | 隨機選取 | 用於有狀態分片的決定性自訂 Domain 節點選取函式。 |

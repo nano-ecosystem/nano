@@ -68,6 +68,7 @@ order: 10
 | --- | --- | --- |
 | `WithSeed()` | `false` | 멤버 등록, 하트비트, 토폴로지 브로드캐스트를 담당하는 내장 Seed 컨트롤 플레인을 활성화합니다. |
 | `WithSeedAddr(addr string, retryInterval ...time.Duration)` | `""` (재시도 `3s`) | Edge 및 Domain 노드가 등록할 Seed 노드 주소입니다. |
+| `WithSeedHA(cfg cluster.SeedHA)` | `nil` | [미리 보기: mTLS와 Seed 저장소 어댑터가 필요합니다.](./clustering.md) |
 | `WithLabel(label string)` | `""` | 클러스터 메타데이터 및 `/stats`에 노출되는 사람이 읽기 쉬운 노드 레이블입니다. |
 | `WithNodeID(nodeID uint64)` | OS PID | 멀티 Edge 세션 ID 생성을 위한 고유한 Snowflake 노드 ID입니다(`session.ResetNodeID` 호출). |
 | `WithRemoteServiceRoute(route cluster.RemoteServiceRoute)` | 무작위 선택 | 상태 저장 샤딩을 위한 결정론적 사용자 정의 Domain 선택 함수입니다. |

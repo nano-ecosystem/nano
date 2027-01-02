@@ -68,6 +68,7 @@ Pass these functional options to `nano.Listen(addr, opts...)`.
 | --- | --- | --- |
 | `WithSeed()` | `false` | Enables the built-in Seed control plane for member registration, heartbeats, and topology broadcasts. |
 | `WithSeedAddr(addr string, retryInterval ...time.Duration)` | `""` (retry `3s`) | Seed node address that Edge and Domain nodes register with. |
+| `WithSeedHA(cfg cluster.SeedHA)` | `nil` | [Preview: requires mTLS and an adapter on Seeds.](./clustering.md) |
 | `WithLabel(label string)` | `""` | Human-readable node label exposed in cluster metadata and `/stats`. |
 | `WithNodeID(nodeID uint64)` | OS PID | Unique Snowflake node ID for multi-edge session ID generation (calls `session.ResetNodeID`). |
 | `WithRemoteServiceRoute(route cluster.RemoteServiceRoute)` | Random selection | Deterministic custom Domain selector for stateful sharding. |

@@ -179,9 +179,31 @@ type Discovery interface {
 
 核心提供 `cluster.Discovery` 接口，注册中心适配器由使用方提供。服务发现只跟踪节点，不会安装 Operator，也不会管理 Kubernetes 工作负载。
 
-## 面向适配器作者的 Seed 存储契约
+## 预览：使用自有存储实现 Seed 高可用
 
-**目前不是启动选项。** 使用单个内置 Seed 时无需数据库，也可以用 `cluster.Discovery` 替代 Seed。原 Seed 重启后节点能重新注册，不代表可以自动切主。请勿将多个独立 Seed 放在同一个负载均衡器后面。[多 Seed 部署和后端支持](https://github.com/nano-ecosystem/nano/issues/277)仍在开发。
+单个 Seed 不需要数据库。不要把多个独立 Seed 放在负载均衡器后。以下接口仅在开发分支提供，不属于 v0.12.0。需自行提供经过验证的存储适配器，CLI 尚不能配置高可用。
+
+所有节点使用同一集群 ID、2–32 个不同的 Seed 地址和专用集群 CA。所有 Seed 连接同一个持久存储。各进程使用唯一的节点 ID 和匹配主机名的证书。不可同时使用 `WithDiscovery`、`WithSeedAddr` 或 `WithOnMemberRemoved`。只有专用 Seed 需要存储凭据。下面是配置片段，不含后端实现。
+
+```go
+seeds := map[string]string{
+    "a": "seed-a:4000", "b": "seed-b:4000", "c": "seed-c:4000",
+}
+mtls := nano.WithClusterMTLS(caFile, certFile, keyFile)
+if id == "a" || id == "b" || id == "c" {
+    nano.Listen(seeds[id], mtls, nano.WithSeed(), nano.WithSeedHA(cluster.SeedHA{
+        ClusterID: "arena", NodeID: id, Seeds: seeds, Store: store,
+    }))
+} else {
+    nano.Listen(addr, mtls, nano.WithRegistry(components), nano.WithSeedHA(cluster.SeedHA{
+        ClusterID: "arena", NodeID: id, Seeds: seeds,
+    }))
+}
+```
+
+在 Edge 或 Domain 的 `/stats` 中查看 `seed` 下的主节点、任期、修订号、节点角色和新鲜度。无法确认主节点时，`stale: true`，不返回 leader 字段，`/readyz` 返回 503，拒绝新客户端，已有节点间的直连路由保留。游戏状态不会自动复制。迁移时另建集群并排空旧连接，回滚时切回隔离的旧配置。
+
+## 面向适配器作者的 Seed 存储契约
 
 新增的 `cluster.SeedStore` 是适配器契约，不是 Edge 或 Domain 的配置项。应用负责管理存储客户端，只有 Seed 需要存储凭据。核心库不引入数据库驱动。数据库仅支持事务还不够：
 

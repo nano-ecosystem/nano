@@ -79,17 +79,18 @@ func (m *MetricsHooks) OnRPCCallCompleted(route string, duration time.Duration, 
 
 // StatsSnapshot captures point-in-time runtime diagnostics for a Node.
 type StatsSnapshot struct {
-	ServiceAddr         string   `json:"serviceAddr"`
-	Label               string   `json:"label,omitempty"`
-	Role                string   `json:"role"`
-	ClusterMTLS         bool     `json:"clusterMTLS,omitempty"`
-	Ready               bool     `json:"ready"`
-	Connections         int64    `json:"connections"`
-	ActiveSessions      int      `json:"activeSessions"`
-	SchedulerQueueDepth int      `json:"schedulerQueueDepth"`
-	LocalServices       []string `json:"localServices"`
-	RemoteServices      []string `json:"remoteServices"`
-	ClusterMembers      int      `json:"clusterMembers"`
+	Seed                *SeedStatus `json:"seed,omitempty"`
+	ServiceAddr         string      `json:"serviceAddr"`
+	Label               string      `json:"label,omitempty"`
+	Role                string      `json:"role"`
+	ClusterMTLS         bool        `json:"clusterMTLS,omitempty"`
+	Ready               bool        `json:"ready"`
+	Connections         int64       `json:"connections"`
+	ActiveSessions      int         `json:"activeSessions"`
+	SchedulerQueueDepth int         `json:"schedulerQueueDepth"`
+	LocalServices       []string    `json:"localServices"`
+	RemoteServices      []string    `json:"remoteServices"`
+	ClusterMembers      int         `json:"clusterMembers"`
 }
 
 // Stats returns a point-in-time runtime diagnostics snapshot for this node.
@@ -111,11 +112,13 @@ func (n *Node) Stats() StatsSnapshot {
 		n.cluster.mu.RUnlock()
 	}
 
+	seed := n.seedStatus()
 	return StatsSnapshot{
+		Seed:                seed,
 		ServiceAddr:         n.ServiceAddr,
 		Label:               n.Label,
 		Role:                n.Role(),
-		Ready:               n.ready.Load(),
+		Ready:               n.ready.Load() && (seed == nil || !seed.Stale),
 		ClusterMTLS:         n.rpcClient != nil && n.rpcClient.secure,
 		Connections:         session.Connections.Count(),
 		ActiveSessions:      activeSessions,
@@ -137,7 +140,7 @@ func (n *Node) HealthHandler() http.Handler {
 	})
 	mux.HandleFunc("/readyz", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		if !n.ready.Load() {
+		if seed := n.seedStatus(); !n.ready.Load() || (seed != nil && seed.Stale) {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			_, _ = w.Write([]byte(`{"status":"not_ready"}`))
 			return

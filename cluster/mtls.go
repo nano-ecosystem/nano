@@ -73,7 +73,7 @@ func (n *Node) clusterTLS() (*tls.Config, error) {
 		return nil, nil
 	}
 	switch {
-	case !n.IsSeed && n.SeedAddr == "" && n.Discovery == nil:
+	case !n.IsSeed && n.SeedAddr == "" && n.Discovery == nil && n.SeedHA == nil:
 		return nil, errors.New("cluster mTLS: no cluster configured")
 	case f.duplicate || f.ca == "" || f.cert == "" || f.key == "":
 		return nil, errors.New("cluster mTLS: specify CA, certificate and key exactly once")
@@ -123,6 +123,11 @@ func (n *Node) clusterTLS() (*tls.Config, error) {
 func (n *Node) verifyMembership(ctx context.Context, req any, _ *grpc.UnaryServerInfo, next grpc.UnaryHandler) (any, error) {
 	var addr string
 	switch r := req.(type) {
+	case *clusterpb.MembershipRequest:
+		if r.GetMember() == nil {
+			return next(ctx, req)
+		}
+		addr = r.GetMember().GetInfo().GetServiceAddr()
 	case *clusterpb.RegisterRequest:
 		addr = r.GetMemberInfo().GetServiceAddr()
 	case *clusterpb.HeartbeatRequest:

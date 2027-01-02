@@ -68,6 +68,7 @@ order: 10
 | --- | --- | --- |
 | `WithSeed()` | `false` | メンバー登録、ハートビート、トポロジーブロードキャストを担う組み込み Seed コントロールプレーンを有効にします。 |
 | `WithSeedAddr(addr string, retryInterval ...time.Duration)` | `""`（リトライ `3s`） | Edge および Domain ノードが登録先とする Seed ノードアドレス。 |
+| `WithSeedHA(cfg cluster.SeedHA)` | `nil` | [プレビュー：mTLS と Seed 用アダプターが必要です。](./clustering.md) |
 | `WithLabel(label string)` | `""` | クラスターメタデータおよび `/stats` に公開される人間可読なノードラベル。 |
 | `WithNodeID(nodeID uint64)` | OS PID | マルチ Edge 環境でのセッション ID 生成に用いる一意な Snowflake ノード ID（`session.ResetNodeID` を呼び出します）。 |
 | `WithRemoteServiceRoute(route cluster.RemoteServiceRoute)` | ランダム選択 | ステートフルシャーディング用の決定論的カスタム Domain 選択関数。 |

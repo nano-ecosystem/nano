@@ -179,9 +179,31 @@ Cuando se configura `WithDiscovery`, los nodos se registran directamente en tu i
 
 El núcleo define `cluster.Discovery`. Debes aportar un adaptador para el registro. El descubrimiento identifica nodos; no instala un Operator ni gestiona las cargas de Kubernetes.
 
-## Contrato de almacenamiento de Seed para adaptadores
+## Vista previa: alta disponibilidad de Seed con almacenamiento propio
 
-**No es una opción de arranque.** Usa un solo Seed integrado sin base de datos o sustitúyelo por `cluster.Discovery`. Reiniciar el mismo Seed no equivale a una conmutación automática. No pongas varios Seed independientes detrás de un balanceador. El [despliegue con varios Seed y sus proveedores](https://github.com/nano-ecosystem/nano/issues/277) sigue en desarrollo.
+Un solo Seed no necesita base de datos. No agrupes Seed independientes detrás de un balanceador. Esta API está en la rama de desarrollo, no en v0.12.0. Proporciona un adaptador probado. La CLI aún no configura HA.
+
+Usa el mismo ID de clúster, 2–32 direcciones de Seed distintas y una CA dedicada. Todos los Seed deben compartir un almacén persistente. Cada proceso requiere un ID único y un certificado para su host. No combines esta opción con `WithDiscovery`, `WithSeedAddr` ni `WithOnMemberRemoved`. Solo los Seed dedicados reciben credenciales del almacén. El fragmento ilustra la configuración, no implementa el proveedor.
+
+```go
+seeds := map[string]string{
+    "a": "seed-a:4000", "b": "seed-b:4000", "c": "seed-c:4000",
+}
+mtls := nano.WithClusterMTLS(caFile, certFile, keyFile)
+if id == "a" || id == "b" || id == "c" {
+    nano.Listen(seeds[id], mtls, nano.WithSeed(), nano.WithSeedHA(cluster.SeedHA{
+        ClusterID: "arena", NodeID: id, Seeds: seeds, Store: store,
+    }))
+} else {
+    nano.Listen(addr, mtls, nano.WithRegistry(components), nano.WithSeedHA(cluster.SeedHA{
+        ClusterID: "arena", NodeID: id, Seeds: seeds,
+    }))
+}
+```
+
+En Edge o Domain, consulta `seed` en `/stats` para ver el líder, mandato, revisión, roles y vigencia. Sin líder confirmado, se indica `stale: true`, se omite leader y `/readyz` devuelve 503. Se rechazan clientes nuevos y se mantienen las rutas directas existentes. No se replica el estado del juego. Migra a otro clúster y drena las conexiones. Para revertir, vuelve a la configuración anterior aislada.
+
+## Contrato de almacenamiento de Seed para adaptadores
 
 El nuevo contrato `cluster.SeedStore` es para adaptadores; no configura Edge ni Domain. La aplicación gestiona el cliente de almacenamiento y solo los Seed necesitan credenciales. El núcleo no incorpora controladores de bases de datos. No basta con admitir transacciones:
 
