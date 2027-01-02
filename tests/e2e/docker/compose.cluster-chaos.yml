@@ -24,6 +24,7 @@ services:
     environment:
       NANO_ROLE: room
       NANO_TRACE_RPC: "true"
+      NANO_STATIC_PEER_DNS: "true"
       NANO_LABEL: room-1
       NANO_SEED: "seed:34567"
       NANO_LISTEN: "room-1:34581"
@@ -47,6 +48,7 @@ services:
     environment:
       NANO_ROLE: room
       NANO_TRACE_RPC: "true"
+      NANO_STATIC_PEER_DNS: "true"
       NANO_LABEL: room-2
       NANO_SEED: "seed:34567"
       NANO_LISTEN: "room-2:34582"
@@ -70,6 +72,7 @@ services:
     environment:
       NANO_ROLE: edge
       NANO_TRACE_RPC: "true"
+      NANO_STATIC_PEER_DNS: "true"
       NANO_LABEL: edge-1
       NANO_SEED: "seed:34567"
       NANO_LISTEN: "edge-1:34571"
@@ -102,6 +105,7 @@ services:
     environment:
       NANO_ROLE: edge
       NANO_TRACE_RPC: "true"
+      NANO_STATIC_PEER_DNS: "true"
       NANO_LABEL: edge-2
       NANO_SEED: "seed:34567"
       NANO_LISTEN: "edge-2:34572"

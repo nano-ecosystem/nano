@@ -90,3 +90,30 @@ on the selected Room by target, time and message ID (IDs are session-local).
 
 The trace omits application payloads and does not enable retries. Keep the
 original deadlines when comparing cold starts.
+
+### Isolate a delayed service-config lookup
+
+Compose supplies addresses, not gRPC service policies. On a cold channel,
+grpc-go can wait for an optional `_grpc_config.<name>` TXT response even
+after the address lookup succeeded. In the traced chaos fixture only,
+`NANO_STATIC_PEER_DNS=true` opts out of resolver-provided service configs
+on both directions of the call. This preserves A/AAAA lookups, the two-second
+Edge deadline and the no-replay rule. It is not a change to Nano defaults.
+Do not use this option to diagnose a deployment that actually relies on
+DNS-provided policy.
+
+On Linux or macOS, compare the two paths without modifying host DNS:
+
+```sh
+GRPC_ENABLE_TXT_SERVICE_CONFIG=true go test -race -v -count=1 \
+  -run 'TestChaosColdDNS|TestTraceColdRPC' ./tests/e2e/app
+```
+
+The private resolver returns a loopback address immediately and holds only
+the service-config response. With the default policy the request times out
+before outbound headers, with no server invocation. The Compose policy
+must make a fresh call within the same deadline, with one delivery and no
+TXT query. The stalled-dial control separately checks that a late dial does
+not replay a timed-out request. This isolates a reproducible delay, not the
+retrospective cause of an untraced incident. If timeouts persist, capture
+the first calls in both directions before attributing them to DNS.
