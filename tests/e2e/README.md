@@ -71,3 +71,22 @@ When running `TestClusterChaos` manually from the repository root, pass the comp
 E2E_CHAOS_COMPOSE="$(pwd)/tests/e2e/docker/compose.cluster-chaos.yml" \
   go test -tags e2e -v -count=1 -timeout 5m -run '^TestClusterChaos$' ./tests/e2e
 ```
+
+### Reading a cold RPC trace
+
+The chaos topology sets `NANO_TRACE_RPC=true` on the test Edges and Rooms only.
+Inspect `docker compose -f tests/e2e/docker/compose.cluster-chaos.yml logs --no-color | grep 'chaos-rpc '`
+before teardown. The CI job also prints these lines on success and archives
+container logs on failure. Match `HandleRequest` on an Edge to `HandleResponse`
+on the selected Room by target, time and message ID (IDs are session-local).
+
+- `before` and `after` are the gRPC channel states at each end of the call.
+- `header` measures time to the first outbound header event. `none` means
+  the client did not observe that event before the call ended. It does not
+  identify a DNS failure or prove whether an operation took effect.
+- `elapsed` is local RPC duration, not end-to-end game latency. The forward
+  and reverse calls can overlap. An OK forward status alone does not prove
+  the client received the reply.
+
+The trace omits application payloads and does not enable retries. Keep the
+original deadlines when comparing cold starts.

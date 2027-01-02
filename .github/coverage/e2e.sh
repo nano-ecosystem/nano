@@ -31,6 +31,11 @@ go test -tags e2e -v -count=1 -timeout 5m -run "^$test_name$" \
   -covermode=atomic -coverpkg=./... -coverprofile="profiles/$suite-client.out" ./tests/e2e | tee "$work/run.log"
 grep -q "^--- PASS: $test_name " "$work/run.log"
 
+# Keep first-call timing on successful runs, too. Failure logs are archived separately.
+if [[ "$suite" == "cluster-chaos" ]]; then
+  "${stack[@]}" logs --no-color | grep 'chaos-rpc '
+fi
+
 # SIGKILL does not flush counters. The chaos suite restarts its victim;
 # require a clean exit with counters for every service before teardown.
 "${stack[@]}" stop
