@@ -9,6 +9,12 @@ Nano intentionally keeps `go.mod` minimal (Go standard library + `google.golang.
 - **In `github.com/nano-ecosystem/nano` (Core)**: Wire protocol (`internal/packet`, `internal/framing`, `internal/message`), transports (TCP, TLS, WebSocket, Hybrid TCP+WS, `cluster.Transport` interface), restartable global `scheduler` + `Lane`, `KeyedQueue[K]`, `Actor[K, S]`, and `Async`/`Result[T]`, component reflection & `SessionCloser`, session & group management (`session.Connections`, `s.Context()`, `s.SyncIfDirty()`), Unified Node Architecture (`Unified` / `Seed` / `Edge` / `Domain`) + gRPC clustering, `cluster.Discovery` / `cluster.Metrics` extension interfaces, `codec` (`codec.Protobuf()`, `codec.JSON()`), `nanotest`, and the official Cobra-powered `nano` CLI (`cmd/nano`, `internal/cli`).
 - **In [`github.com/nano-ecosystem`](https://github.com/nano-ecosystem) (Ecosystem & Plugins)**: Official multi-language client SDKs (`nano-client-go`, `nano-client-ts`, `nano-client-python`, `nano-client-csharp`, `nano-client-rust`), external-dependency `cluster.Discovery` backends (etcd, Consul, NATS, Kubernetes), alternative `cluster.Transport` plugins (KCP, QUIC), `cluster.Metrics` exporters (Prometheus, OpenTelemetry), and extra `codec.Codec` implementations.
 
+The [optional Seed provider module](../../plugins/seed/README.md) is
+versioned separately under `plugins/seed`. It consumes the Core
+`cluster.SeedStore` interface. Database drivers and etcd dependencies
+belong only to this module. Core, Edge and Domain do not import it.
+Run its own tests as well as the root tests when changing the contract.
+
 Do **not** add heavy external SDK dependencies (etcd, Consul, Prometheus, OpenTelemetry, Redis, etc.) to `nano-ecosystem/nano`'s `go.mod`. Expose clean interfaces in Core and place concrete third-party adapters in `nano-ecosystem`.
 
 ## Go Packages

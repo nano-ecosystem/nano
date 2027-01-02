@@ -97,6 +97,33 @@ jobs:
       - name: Verify Windows process cleanup and credential restrictions
         run: go test -v -race -count=1 -timeout=90s -run '^TestWindows' ./internal/cli ./internal/devcert
 
+  seed-stores:
+    name: Seed store conformance (-race)
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: plugins/seed/go.mod
+          cache-dependency-path: plugins/seed/go.sum
+      - name: Verify the published dependency floor
+        working-directory: plugins/seed
+        run: |
+          go mod tidy -diff
+          go vet ./...
+          go test -race -count=1 ./...
+      - name: Test all four providers against this checkout
+        run: bash .github/coverage/seed.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: profile-seed
+          path: profiles/seed-*.out
+          if-no-files-found: error
+          retention-days: 7
+
   unified:
     uses: ./.github/workflows/e2e-unified.yml
   cluster:
@@ -106,7 +133,7 @@ jobs:
 
   coverage:
     name: Aggregate coverage (85%)
-    needs: [unit-test, cli-e2e, cli-windows, unified, cluster, resilience]
+    needs: [unit-test, seed-stores, cli-e2e, cli-windows, unified, cluster, resilience]
     # A skipped required job can count as passing. Fail closed instead.
     if: always()
     runs-on: ubuntu-latest

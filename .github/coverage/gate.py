@@ -51,7 +51,15 @@ def aggregate(root):
     paths = [root / "unit.out", root / "cli.out", root / "native.out"]
     for suite in SUITES:
         paths.extend([root / f"{suite}-client.out", root / f"{suite}-server.out"])
-    return merge(paths)
+    core = merge(paths)
+    # A nested Go module has its own full -coverpkg inventory. Require
+    # every engine and a disjoint namespace before combining the unions.
+    seed = merge([root / f"seed-{engine}.out" for engine in
+                  ("unit", "postgres", "mysql", "tidb", "etcd")])
+    prefix = MODULE + "/plugins/seed/"
+    if any(k.startswith(prefix) for k in core) or any(not k.startswith(prefix) for k in seed):
+        raise ValueError("unexpected module in coverage profile")
+    return core | seed
 
 
 def report(blocks):
