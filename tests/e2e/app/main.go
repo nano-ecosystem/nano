@@ -691,8 +691,9 @@ func main() {
 
 	log.Printf("Starting e2e-server role=%s label=%s listen=%s client=%s seed=%s health=%s transport=%s",
 		cfg.role, cfg.label, cfg.listen, cfg.clientAddr, cfg.seed, cfg.healthAddr, cfg.transport)
-	if envBool("NANO_TRACE_RPC", false) {
-		opts = append(opts, nano.WithGRPCOptions(traceOptions(log.Default())...))
+	trace, static := envBool("NANO_TRACE_RPC", false), envBool("NANO_STATIC_PEER_DNS", false)
+	if trace || static {
+		opts = append(opts, nano.WithGRPCOptions(chaosOptions(log.Default(), trace, static)...))
 	}
 	if ca := os.Getenv("NANO_CLUSTER_CA_FILE"); ca != "" {
 		opts = append(opts, nano.WithClusterMTLS(ca, os.Getenv("NANO_CLUSTER_CERT_FILE"), os.Getenv("NANO_CLUSTER_KEY_FILE")))

@@ -56,3 +56,16 @@ func traceOptions(logger *log.Logger) []grpc.DialOption {
 	}
 	return []grpc.DialOption{grpc.WithStatsHandler(headerTrace{}), grpc.WithChainUnaryInterceptor(trace)}
 }
+
+// Compose uses service names for addresses, not DNS service policy.
+// Leave production clients and non-chaos fixtures unchanged.
+func chaosOptions(logger *log.Logger, trace, static bool) []grpc.DialOption {
+	var opts []grpc.DialOption
+	if trace {
+		opts = traceOptions(logger)
+	}
+	if static {
+		opts = append(opts, grpc.WithDisableServiceConfig())
+	}
+	return opts
+}
