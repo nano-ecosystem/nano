@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"sync"
 	"testing"
 
 	"github.com/nano-ecosystem/nano/codec"
@@ -69,7 +70,7 @@ func TestRoomMembershipAndTraffic(t *testing.T) {
 	if err := st.outbound(ctx, b, &pipeline.Message{Data: []byte("bye")}); err != nil {
 		t.Fatal(err)
 	}
-	if st.inboundBytes != 2 || st.outboundBytes != 3 {
+	if st.inboundBytes.Load() != 2 || st.outboundBytes.Load() != 3 {
 		t.Fatal("wrong byte totals")
 	}
 }
@@ -96,5 +97,32 @@ func TestJoinFailuresLeaveMembershipUnchanged(t *testing.T) {
 	s, _ := nanotest.NewSession()
 	if reply, err := manager.Join(t.Context(), s, nil); err == nil || reply != nil || room.group.Count() != 0 {
 		t.Fatal("closed room admitted user")
+	}
+}
+
+func TestConcurrentTrafficCounters(t *testing.T) {
+	var wg sync.WaitGroup
+	st := new(stats)
+	start := make(chan struct{})
+	for range 8 {
+		wg.Go(func() {
+			s, _ := nanotest.NewSession()
+			<-start
+			for range 100 {
+				if err := st.inbound(t.Context(), s, &pipeline.Message{Data: []byte("in")}); err != nil {
+					t.Error(err)
+					return
+				}
+				if err := st.outbound(t.Context(), s, &pipeline.Message{Data: []byte("out")}); err != nil {
+					t.Error(err)
+					return
+				}
+			}
+		})
+	}
+	close(start)
+	wg.Wait()
+	if st.inboundBytes.Load() != 1600 || st.outboundBytes.Load() != 2400 {
+		t.Fatal("lost traffic updates")
 	}
 }

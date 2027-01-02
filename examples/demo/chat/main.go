@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
+	"flag"
 	"fmt"
 	"log"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/nano-ecosystem/nano"
@@ -54,24 +56,24 @@ type (
 	stats struct {
 		component.Base
 		timer         *scheduler.Timer
-		outboundBytes int
-		inboundBytes  int
+		outboundBytes atomic.Uint64
+		inboundBytes  atomic.Uint64
 	}
 )
 
 func (st *stats) outbound(_ context.Context, _ *session.Session, msg *pipeline.Message) error {
-	st.outboundBytes += len(msg.Data)
+	st.outboundBytes.Add(uint64(len(msg.Data)))
 	return nil
 }
 
 func (st *stats) inbound(_ context.Context, _ *session.Session, msg *pipeline.Message) error {
-	st.inboundBytes += len(msg.Data)
+	st.inboundBytes.Add(uint64(len(msg.Data)))
 	return nil
 }
 
 func (st *stats) AfterInit() {
 	st.timer = scheduler.Every(time.Minute, func() {
-		log.Printf("Traffic stats: outbound=%d bytes, inbound=%d bytes", st.outboundBytes, st.inboundBytes)
+		log.Printf("Traffic stats: outbound=%d bytes, inbound=%d bytes", st.outboundBytes.Load(), st.inboundBytes.Load())
 	})
 }
 
@@ -143,6 +145,9 @@ func (mgr *RoomManager) Message(_ context.Context, s *session.Session, msg *User
 }
 
 func main() {
+	addr := flag.String("addr", ":3250", "HTTP and WebSocket listen address")
+	flag.Parse()
+
 	components := component.NewRegistry()
 	components.Register(
 		NewRoomManager(),
@@ -158,7 +163,7 @@ func main() {
 	log.SetFlags(log.LstdFlags | log.Llongfile)
 	http.Handle("/web/", http.StripPrefix("/web/", http.FileServer(http.Dir("web"))))
 
-	nano.Listen(":3250",
+	nano.Listen(*addr,
 		nano.WithWebSocket(),
 		nano.WithPipeline(pip),
 		nano.WithCheckOrigin(func(_ *http.Request) bool { return true }),

@@ -54,23 +54,25 @@ func newNode(t *testing.T, role, label string, id int) *node {
 	t.Helper()
 	n := &node{role: role, label: label, id: id}
 	t.Cleanup(n.release)
-	reserve := func() string {
-		for range 64 {
-			addr := fmt.Sprintf("127.0.0.1:%d", 20000+rand.IntN(12000))
-			l, err := net.Listen("tcp4", addr)
-			if err == nil {
-				n.reservations = append(n.reservations, l)
-				return addr
-			}
-		}
-		t.Fatal("unable to reserve loopback ports")
-		return ""
-	}
-	n.service, n.health = reserve(), reserve()
+	n.service, n.health = n.reserve(t), n.reserve(t)
 	if role == "edge" {
-		n.client = reserve()
+		n.client = n.reserve(t)
 	}
 	return n
+}
+
+func (n *node) reserve(t *testing.T) string {
+	t.Helper()
+	for range 64 {
+		addr := fmt.Sprintf("127.0.0.1:%d", 20000+rand.IntN(12000))
+		l, err := net.Listen("tcp4", addr)
+		if err == nil {
+			n.reservations = append(n.reservations, l)
+			return addr
+		}
+	}
+	t.Fatal("unable to reserve loopback ports")
+	return ""
 }
 
 func (n *node) release() {
