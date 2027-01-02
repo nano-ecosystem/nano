@@ -25,6 +25,10 @@ func TestCustomRouteProcesses(t *testing.T) {
 		t.Helper()
 		n := newNode(t, role, "", 0)
 		flags := []string{role, "--listen", n.service, "--health-addr", n.health}
+		if role == "seed" {
+			n.client = n.reserve(t)
+			flags = append(flags, "--web-addr", n.client)
+		}
 		if role == "edge" {
 			flags = append(flags, "--client-addr", n.client, "--transport", "tcp")
 		}
@@ -32,7 +36,8 @@ func TestCustomRouteProcesses(t *testing.T) {
 		p.waitReady(t)
 		return p
 	}
-	seed := start("seed", "--web-addr=")
+	seed := start("seed")
+	assertDemoIndex(t, seed, seed.client, "/web/", "../../examples/customroute/onemaster/web/index.html")
 	room := start("chat", "--seed", seed.service)
 	edge := start("edge", "--seed", seed.service)
 	edge.wait(t, "registered room", func(s cluster.StatsSnapshot) bool {
@@ -83,11 +88,63 @@ func TestTadpoleProcess(t *testing.T) {
 	if ctx.Err() != nil || err == nil || !bytes.Contains(out, []byte("start client listener")) || !bytes.Contains(out, []byte(n.service)) {
 		t.Fatalf("missing listener error: %v: %s", err, out)
 	}
-	index, err := os.ReadFile(filepath.Join(dir, "static", "index.html"))
+	p := n.launch(t, dir, bin, "--addr", n.service)
+	assertDemoIndex(t, p, n.service, "/static/", filepath.Join(dir, "static", "index.html"))
+	conn, err := client.DialWS(ctx, "ws://"+n.service+"/")
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := conn.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestChatProcess(t *testing.T) {
+	const dir = "../../examples/demo/chat"
+	bin := buildFixture(t, dir)
+	n := newNode(t, "chat", "chat", 0)
 	p := n.launch(t, dir, bin, "--addr", n.service)
+	assertDemoIndex(t, p, n.service, "/web/", filepath.Join(dir, "web", "index.html"))
+
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	var peers [2]*client.Client
+	for i := range peers {
+		conn, err := client.DialWS(ctx, "ws://"+n.service+"/nano")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = conn.Close() }()
+		peers[i] = conn
+		var reply struct {
+			Code   *int
+			Result string
+		}
+		if err := conn.Request(ctx, "room.join", struct{}{}, &reply); err != nil || reply.Code == nil || *reply.Code != 0 || reply.Result != "success" {
+			t.Fatalf("peer %d join: %+v %v", i, reply, err)
+		}
+	}
+	msg := map[string]string{"name": "alice", "content": "hello"}
+	if err := peers[0].Notify("room.message", msg); err != nil {
+		t.Fatal(err)
+	}
+	for i, peer := range peers {
+		data, err := peer.WaitPush(ctx, "onMessage")
+		var got struct{ Name, Content string }
+		if err != nil || json.Unmarshal(data, &got) != nil || got.Name != msg["name"] || got.Content != msg["content"] {
+			t.Fatalf("peer %d broadcast: %+v %v", i, got, err)
+		}
+	}
+}
+
+func assertDemoIndex(t *testing.T, p *process, addr, path, file string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	index, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
 	httpClient := &http.Client{Timeout: time.Second, Transport: &http.Transport{}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	defer httpClient.CloseIdleConnections()
 	for {
@@ -98,7 +155,7 @@ func TestTadpoleProcess(t *testing.T) {
 			t.Fatalf("demo stopped: %v", p.err)
 		case <-time.After(50 * time.Millisecond):
 		}
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+n.service+"/static/", nil)
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+addr+path, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -111,13 +168,6 @@ func TestTadpoleProcess(t *testing.T) {
 		if err != nil || resp.StatusCode != http.StatusOK || !bytes.Equal(body, index) {
 			t.Fatalf("wrong index: status=%d length=%d error=%v", resp.StatusCode, len(body), err)
 		}
-		break
-	}
-	conn, err := client.DialWS(ctx, "ws://"+n.service+"/")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := conn.Close(); err != nil {
-		t.Fatal(err)
+		return
 	}
 }
