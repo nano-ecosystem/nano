@@ -8,6 +8,7 @@ import (
 
 	"github.com/nano-ecosystem/nano/codec"
 	"github.com/nano-ecosystem/nano/internal/message"
+	"github.com/nano-ecosystem/nano/internal/packet"
 )
 
 func TestWireCodecRejectsIncompleteRoutes(t *testing.T) {
@@ -83,6 +84,21 @@ func TestHandshakeErrorContext(t *testing.T) {
 	} {
 		if got := (&HandshakeRejectedError{Result: tc.result}).Error(); !strings.Contains(got, tc.want) {
 			t.Errorf("%q missing from %q", tc.want, got)
+		}
+	}
+}
+
+func TestInvalidReplyCannotResolveRequest(t *testing.T) {
+	const response = byte(message.Response) << 1
+	for _, frame := range [][]byte{
+		{response, 0x81}, // missing terminator
+		{response, 0x81, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 2, 42}, // overflow
+	} {
+		reply := make(chan []byte, 1)
+		c := &Client{wire: newWireCodec(), responses: map[uint64]chan []byte{1: reply}}
+		c.handlePacket(&packet.Packet{Type: packet.Data, Data: frame})
+		if c.responses[1] != reply || len(reply) != 0 {
+			t.Errorf("invalid MID resolved request 1: %x", frame)
 		}
 	}
 }
