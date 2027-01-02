@@ -82,7 +82,9 @@ different source files, so their statement inventories differ.
    workspace for the same checkout. Its own complete module inventory and
    four disposable store profiles (etcd, PostgreSQL, MySQL and TiDB) are
    mandatory and disjoint from Core. Each engine also checks a generated HA project against the same
-   revision. The gate combines all 26 profiles.
+   revision. The [UDP module](../../plugins/transport/README.md) adds
+   a separate race profile for its exact four-package inventory, including
+   loss, reordering and negative controls. The gate combines all 27 profiles.
 4. [The gate](../../.github/coverage/gate.py) identifies a block by file and
    source coordinates and counts its statements once if **any** run hit
    it. It checks `100 * covered >= 85 * total` before display rounding.
