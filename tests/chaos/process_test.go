@@ -98,7 +98,20 @@ func (n *node) start(t *testing.T, bin, seed string) *process {
 	if n.role == "edge" {
 		args = append(args, "-client-addr", n.client, "-custom-sharding=true")
 	}
+	p := n.launch(t, "", bin, args...)
+	p.waitReady(t)
+	return p
+}
+
+func (p *process) waitReady(t *testing.T) {
+	t.Helper()
+	p.wait(t, "ready", func(s cluster.StatsSnapshot) bool { return s.Ready && s.ClusterMTLS == (p.tls.CA != "") })
+}
+
+func (n *node) launch(t *testing.T, dir, bin string, args ...string) *process {
+	t.Helper()
 	p := &process{node: n, cmd: exec.Command(bin, args...), done: make(chan struct{})}
+	p.cmd.Dir = dir
 	p.cmd.Env = []string{"GORACE=halt_on_error=1 atexit_sleep_ms=0"}
 	if n.tls.CA != "" {
 		p.cmd.Env = append(p.cmd.Env, "NANO_CLUSTER_CA_FILE="+n.tls.CA, "NANO_CLUSTER_CERT_FILE="+n.tls.Cert, "NANO_CLUSTER_KEY_FILE="+n.tls.Key)
@@ -113,7 +126,6 @@ func (n *node) start(t *testing.T, bin, seed string) *process {
 	}
 	go func() { p.err = p.cmd.Wait(); close(p.done) }()
 	t.Cleanup(func() { p.stop(t) })
-	p.wait(t, "ready", func(s cluster.StatsSnapshot) bool { return s.Ready && s.ClusterMTLS == (n.tls.CA != "") })
 	return p
 }
 
