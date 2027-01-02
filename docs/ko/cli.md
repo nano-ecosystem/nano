@@ -24,6 +24,16 @@ nano version
 
 모든 태그 릴리스(`v0.11.0` 이상)에는 `darwin`, `linux`, `windows`(`amd64` 및 `arm64`)용 사전 빌드 아카이브와 SHA-256 `checksums.txt`가 [GitHub Releases](https://github.com/nano-ecosystem/nano/releases)에 게시됩니다.
 
+`provenance.sigstore.json`이 제공되는 릴리스는 다운로드한 파일을 **압축 해제 전에** 검증하세요. 예시의 태그와 플랫폼을 실제 값으로 바꾸고 검증에 실패하면 설치를 중단하세요. 0.11과 0.12는 체크섬만 제공하므로 무결성을 확인할 수 있지만 빌드 출처는 검증할 수 없습니다.
+
+```bash
+tag=vX.Y.Z
+gh attestation verify "nano_${tag}_linux_amd64.tar.gz" \
+  -R nano-ecosystem/nano --bundle provenance.sigstore.json \
+  --signer-workflow nano-ecosystem/nano/.github/workflows/release.yml \
+  --source-ref "refs/tags/$tag"
+```
+
 ### 소스에서 빌드
 
 ```bash
@@ -224,6 +234,21 @@ nano dev
 - `--poll 500ms`: 파일 감시자의 폴링 간격을 조정합니다.
 - `--ready-timeout 30s`: 노드별 `/readyz` 준비 대기 타임아웃을 조정합니다.
 - `--docker`: 토폴로지 실행을 `docker compose up --build`로 위임합니다.
+
+### `nano dev --mtls` (v0.13+)
+
+Linux 또는 macOS에서 v0.13 클러스터 템플릿과 호환 런타임을 사용하세요. 기존 프로젝트는 진입점과 제외 파일을 먼저 갱신하세요. 단일 Seed와 루프백 주소만 지원합니다. `--docker`, `--only`, 노드 인수 또는 `NANO_*` 재정의는 허용되지 않습니다.
+
+```bash
+nano init arena --template cluster -m example.com/arena
+cd arena
+go mod tidy
+nano dev --mtls
+```
+
+CLI는 `.nano/mtls/`에 프로젝트 CA(30일)와 노드별 키(인증서 24시간)를 저장합니다. 만료 전 한 시간 이내에 재시작하면 갱신되며 `nano add node` 후 재시작하면 새 인증서가 발급됩니다. CA를 교체하려면 모든 노드를 중지하고 `nano dev --mtls --mtls-reset`을 실행하세요. 기존 키는 덮어쓰지 않습니다. Git과 Docker에서 `.nano/`를 제외하고 배포하거나 시스템에 CA를 등록하지 마세요. 동일한 계정의 프로세스 간에는 격리가 없습니다.
+
+`-nano-mtls` → `NANO_CLUSTER_CA_FILE`, `NANO_CLUSTER_CERT_FILE`, `NANO_CLUSTER_KEY_FILE` · [gRPC mTLS](./transports_and_security.md)
 
 ---
 

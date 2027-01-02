@@ -24,6 +24,16 @@ nano version
 
 Every tagged release (`v0.11.0` and later) publishes prebuilt archives and SHA-256 `checksums.txt` for `darwin`, `linux`, and `windows` (`amd64` and `arm64`) on [GitHub Releases](https://github.com/nano-ecosystem/nano/releases).
 
+For releases with `provenance.sigstore.json`, verify the downloaded archive **before unpacking**. Replace the example tag and platform with yours. Stop if verification fails. Versions 0.11 and 0.12 have checksums only; these check integrity, not who built the archive.
+
+```bash
+tag=vX.Y.Z
+gh attestation verify "nano_${tag}_linux_amd64.tar.gz" \
+  -R nano-ecosystem/nano --bundle provenance.sigstore.json \
+  --signer-workflow nano-ecosystem/nano/.github/workflows/release.yml \
+  --source-ref "refs/tags/$tag"
+```
+
 ### From Source
 
 ```bash
@@ -224,6 +234,21 @@ Useful flags:
 - `--poll 500ms`: Adjust the file-watcher polling interval.
 - `--ready-timeout 30s`: Adjust the per-node `/readyz` readiness wait timeout.
 - `--docker`: Delegate topology execution to `docker compose up --build`.
+
+### `nano dev --mtls` (v0.13+)
+
+Use the v0.13 cluster template and matching runtime on Linux or macOS. For an older project, migrate the generated entrypoints and ignore files first. Use one Seed and loopback addresses only, without `--docker`, `--only`, command arguments or `NANO_*` overrides.
+
+```bash
+nano init arena --template cluster -m example.com/arena
+cd arena
+go mod tidy
+nano dev --mtls
+```
+
+The CLI reuses a project CA (30 days) and distinct node keys (24-hour certificates) under `.nano/mtls/`. Restart to renew leaves within one hour of expiry or issue credentials after `nano add node`. To replace the CA, stop all nodes and run `nano dev --mtls --mtls-reset`. Old key directories are not overwritten. Keep `.nano/` out of Git and Docker; do not deploy it or trust the CA system-wide. Local processes under the same account are not isolated.
+
+`-nano-mtls` → `NANO_CLUSTER_CA_FILE`, `NANO_CLUSTER_CERT_FILE`, `NANO_CLUSTER_KEY_FILE` · [gRPC mTLS](./transports_and_security.md)
 
 ---
 

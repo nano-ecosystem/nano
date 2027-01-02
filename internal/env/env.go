@@ -30,16 +30,11 @@ import (
 
 	"github.com/nano-ecosystem/nano/codec"
 	"github.com/nano-ecosystem/nano/session"
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
 )
 
 var (
 	// Wd is the absolute working directory captured at server startup.
 	Wd string
-
-	// Die is closed to trigger graceful server shutdown.
-	Die chan bool
 
 	// Heartbeat is the interval for client heartbeats and cluster keepalives.
 	Heartbeat time.Duration
@@ -92,13 +87,9 @@ var (
 
 	// Codec encodes and decodes handler message payloads.
 	Codec codec.Codec
-
-	// GRPCOptions holds the dial options used for inter-node gRPC connections.
-	GRPCOptions = []grpc.DialOption{grpc.WithTransportCredentials(insecure.NewCredentials())}
 )
 
 func init() {
-	Die = make(chan bool)
 	Heartbeat = 30 * time.Second
 	Debug = false
 	CheckOrigin = func(_ *http.Request) bool { return true }

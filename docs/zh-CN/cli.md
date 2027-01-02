@@ -24,6 +24,16 @@ nano version
 
 从 `v0.11.0` 起，每个带标签的发布版本都会在 [GitHub Releases](https://github.com/nano-ecosystem/nano/releases) 提供适用于 `darwin`、`linux` 和 `windows`（`amd64` 与 `arm64`）的预编译压缩包以及 SHA-256 `checksums.txt` 校验文件。
 
+对于提供 `provenance.sigstore.json` 的版本，请在**解压前**验证下载的压缩包。将示例标签和平台替换为实际值；验证失败请停止安装。0.11 和 0.12 只有校验和，只能验证完整性，不能证明构建来源。
+
+```bash
+tag=vX.Y.Z
+gh attestation verify "nano_${tag}_linux_amd64.tar.gz" \
+  -R nano-ecosystem/nano --bundle provenance.sigstore.json \
+  --signer-workflow nano-ecosystem/nano/.github/workflows/release.yml \
+  --source-ref "refs/tags/$tag"
+```
+
 ### 从源码构建
 
 ```bash
@@ -224,6 +234,21 @@ nano dev
 - `--poll 500ms`：调整文件监听器的轮询间隔。
 - `--ready-timeout 30s`：调整单节点 `/readyz` 就绪等待超时时间。
 - `--docker`：将拓扑运行委托给 `docker compose up --build`。
+
+### `nano dev --mtls` (v0.13+)
+
+在 Linux 或 macOS 上使用 v0.13 集群模板及配套运行库。旧项目先迁移各入口和忽略文件。仅支持单 Seed、回环地址；不要搭配 `--docker`、`--only`、节点启动参数或 `NANO_*` 覆盖项。
+
+```bash
+nano init arena --template cluster -m example.com/arena
+cd arena
+go mod tidy
+nano dev --mtls
+```
+
+CLI 在 `.nano/mtls/` 下复用项目 CA（30 天）和每个节点独立的密钥（证书 24 小时）。证书到期前一小时内重启会自动续签；`nano add node` 后重启会给新节点签发证书。更换 CA 时先停止所有节点，再运行 `nano dev --mtls --mtls-reset`，不会覆盖旧密钥目录。确保 Git 和 Docker 都忽略 `.nano/`；不要部署该目录或将开发 CA 加入系统信任。同一操作系统账户下的进程不相互隔离。
+
+`-nano-mtls` → `NANO_CLUSTER_CA_FILE`, `NANO_CLUSTER_CERT_FILE`, `NANO_CLUSTER_KEY_FILE` · [gRPC mTLS](./transports_and_security.md)
 
 ---
 

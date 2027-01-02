@@ -24,6 +24,16 @@ nano version
 
 Cada versión etiquetada (`v0.11.0` y posteriores) publica archivos precompilados y sumas SHA-256 (`checksums.txt`) para `darwin`, `linux` y `windows` (`amd64` y `arm64`) en [GitHub Releases](https://github.com/nano-ecosystem/nano/releases).
 
+En versiones con `provenance.sigstore.json`, verifica el archivo descargado **antes de extraerlo**. Sustituye la etiqueta y la plataforma del ejemplo. Si la verificación falla, detén la instalación. Las versiones 0.11 y 0.12 solo tienen sumas de comprobación: confirman la integridad, no el origen de la compilación.
+
+```bash
+tag=vX.Y.Z
+gh attestation verify "nano_${tag}_linux_amd64.tar.gz" \
+  -R nano-ecosystem/nano --bundle provenance.sigstore.json \
+  --signer-workflow nano-ecosystem/nano/.github/workflows/release.yml \
+  --source-ref "refs/tags/$tag"
+```
+
 ### Desde el código fuente
 
 ```bash
@@ -224,6 +234,21 @@ Flags útiles:
 - `--poll 500ms`: Ajusta el intervalo de sondeo del observador de archivos.
 - `--ready-timeout 30s`: Ajusta el tiempo máximo de espera de disponibilidad `/readyz` por nodo.
 - `--docker`: Delega la ejecución de la topología a `docker compose up --build`.
+
+### `nano dev --mtls` (v0.13+)
+
+Usa la plantilla de clúster v0.13 y su biblioteca en Linux o macOS. Migra primero los puntos de entrada y las exclusiones de proyectos antiguos. Solo se admite un Seed y direcciones de bucle local, sin `--docker`, `--only`, argumentos ni redefiniciones de `NANO_*`.
+
+```bash
+nano init arena --template cluster -m example.com/arena
+cd arena
+go mod tidy
+nano dev --mtls
+```
+
+La CLI reutiliza la CA del proyecto (30 días) y claves individuales (certificados de 24 horas) en `.nano/mtls/`. Reinicia en la última hora para renovar o después de `nano add node` para emitir otro certificado. Detén todos los nodos y ejecuta `nano dev --mtls --mtls-reset` para cambiar la CA. No se sobrescriben claves antiguas. Excluye `.nano/` de Git y Docker. No lo despliegues ni instales la CA en el sistema. Los procesos de una misma cuenta no están aislados.
+
+`-nano-mtls` → `NANO_CLUSTER_CA_FILE`, `NANO_CLUSTER_CERT_FILE`, `NANO_CLUSTER_KEY_FILE` · [gRPC mTLS](./transports_and_security.md)
 
 ---
 
