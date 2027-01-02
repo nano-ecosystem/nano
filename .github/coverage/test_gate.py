@@ -51,7 +51,22 @@ class GateTest(unittest.TestCase):
         for suite in gate.SUITES:
             for role in ("client", "server"):
                 self.write(f"{suite}-{role}.out", profile)
-        self.assertEqual(gate.totals(gate.aggregate(self.root)), (17, 17))
+        prefix = "github.com/nano-ecosystem/nano/plugins/seed/mysql/store.go:1.1,1.2"
+        self.write("seed-unit.out", prefix+" 5 0\n"+profile.replace("nano/a.go","nano/plugins/seed/etcd/a.go"))
+        for engine in ("postgres", "mysql", "tidb", "etcd"):
+            self.write("seed-"+engine+".out", prefix+" 5 1\n")
+        self.assertEqual(gate.totals(gate.aggregate(self.root)), (39, 39))
+        (self.root / "seed-tidb.out").unlink()
+        with self.assertRaises(FileNotFoundError):
+            gate.aggregate(self.root)
+        self.write("seed-tidb.out", profile)
+        with self.assertRaises(ValueError):
+            gate.aggregate(self.root)
+        self.write("seed-tidb.out", prefix+" 5 1\n")
+        self.write("seed-unit.out", prefix+" 5 1\n"+profile)
+        with self.assertRaises(ValueError):
+            gate.aggregate(self.root)
+        self.write("seed-unit.out", prefix+" 5 1\n")
         (self.root / "cluster-chaos-server.out").unlink()
         with self.assertRaises(FileNotFoundError):
             gate.aggregate(self.root)

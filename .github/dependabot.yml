@@ -9,7 +9,9 @@ updates:
         patterns: ["*"]
 
   - package-ecosystem: gomod
-    directory: /
+    directories:
+      - /
+      - /plugins/seed
     schedule:
       interval: weekly
     groups:

@@ -56,7 +56,7 @@ Wait for **all applicable checks plus the aggregate gate** to turn green before 
 
 ## Required aggregate coverage
 
-The **Aggregate coverage (85%)** check applies to the entire Go module, not to
+The **Aggregate coverage (85%)** check covers Core and the optional Seed module, not
 changed lines or the average of package percentages. The Go workflow calls
 the three reusable E2E workflows so all artifacts belong to the same run
 and revision. A failed, cancelled or skipped producer, a missing profile
@@ -77,7 +77,11 @@ different source files, so their statement inventories differ.
    builds are CI-only. A hard kill cannot flush counters: the chaos suite
    restarts its victim, and every service must subsequently write counters
    on graceful shutdown. Never target a shared cluster.
-3. [The gate](../../.github/coverage/gate.py) identifies a block by file and
+3. The [Seed provider suite](../../.github/coverage/seed.sh) uses a temporary
+   workspace for the same checkout. Its own complete module inventory and
+   four disposable store profiles (etcd, PostgreSQL, MySQL and TiDB) are
+   mandatory and disjoint from Core. The gate combines all 22 profiles.
+4. [The gate](../../.github/coverage/gate.py) identifies a block by file and
    source coordinates and counts its statements once if **any** run hit
    it. It checks `100 * covered >= 85 * total` before display rounding.
    For example, 8,499/10,000 fails even if a one-decimal badge says 85.0%.
@@ -92,8 +96,12 @@ run=123456789  # replace with the Go workflow run ID
 out=$(mktemp -d)
 gh run download "$run" -n go-coverage-profile -D "$out"
 cat "$out/coverage.md"
+root=$PWD
+(cd "$out" && GOWORK=off go work init "$root" "$root/plugins/seed")
+export GOWORK="$out/go.work"
 go tool cover -func="$out/coverage.out"
 go tool cover -html="$out/coverage.out" -o "$out/coverage.html"
+unset GOWORK
 ```
 
 For an independent recomputation, download all `profile-*` artifacts of
