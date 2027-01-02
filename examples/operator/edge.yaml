@@ -1,0 +1,111 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: edge
+  namespace: nano-demo
+spec:
+  selector:
+    app.kubernetes.io/name: nano-edge
+  ports:
+    - name: grpc
+      port: 34570
+      targetPort: grpc
+    - name: health
+      port: 18081
+      targetPort: health
+    - name: client
+      port: 24590
+      targetPort: client
+---
+apiVersion: apps.kruise.io/v1alpha1
+kind: CloneSet
+metadata:
+  name: edge
+  namespace: nano-demo
+spec:
+  replicas: 1
+  updateStrategy:
+    type: ReCreate
+    maxSurge: 0
+    maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: nano-edge
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: nano-edge
+    spec:
+      hostname: edge
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: nano
+          image: nano-demo:local
+          imagePullPolicy: Never
+          command: ["/app/cluster"]
+          args:
+            - edge
+            - --listen=edge:34570
+            - --seed=seed:34567
+            - --health-addr=:18081
+            - --client-addr=:24590
+            - --transport=hybrid
+            - --node-id=2
+          ports:
+            - name: grpc
+              containerPort: 34570
+            - name: health
+              containerPort: 18081
+            - name: client
+              containerPort: 24590
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 500m
+              memory: 192Mi
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: health
+            periodSeconds: 3
+            timeoutSeconds: 2
+            failureThreshold: 6
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: health
+            periodSeconds: 3
+            timeoutSeconds: 2
+            failureThreshold: 6
+          env:
+            - name: NANO_CLUSTER_CA_FILE
+              value: /tls/ca.crt
+            - name: NANO_CLUSTER_CERT_FILE
+              value: /tls/tls.crt
+            - name: NANO_CLUSTER_KEY_FILE
+              value: /tls/tls.key
+          volumeMounts:
+            - name: identity
+              mountPath: /tls
+              readOnly: true
+      volumes:
+        - name: identity
+          secret:
+            secretName: edge-identity
+            defaultMode: 288 # 0440

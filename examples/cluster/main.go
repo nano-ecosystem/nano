@@ -144,7 +144,19 @@ func loggingMiddleware(next pipeline.HandlerFunc) pipeline.HandlerFunc {
 	}
 }
 
-func commonOptions(label, healthAddr string) []nano.Option {
+// A partially mounted Secret is an error, not permission to use plaintext.
+func demoMTLS() (nano.Option, error) {
+	ca, cert, key := os.Getenv("NANO_CLUSTER_CA_FILE"), os.Getenv("NANO_CLUSTER_CERT_FILE"), os.Getenv("NANO_CLUSTER_KEY_FILE")
+	if ca == "" && cert == "" && key == "" {
+		return nil, nil
+	}
+	if ca == "" || cert == "" || key == "" {
+		return nil, errors.New("cluster mTLS requires CA, certificate and private key files")
+	}
+	return nano.WithClusterMTLS(ca, cert, key), nil
+}
+
+func commonOptions(label, healthAddr string) ([]nano.Option, error) {
 	opts := []nano.Option{
 		nano.WithLabel(label),
 		nano.WithCodec(codec.JSON()),
@@ -157,7 +169,14 @@ func commonOptions(label, healthAddr string) []nano.Option {
 	if healthAddr != "" {
 		opts = append(opts, nano.WithHealthAddr(healthAddr))
 	}
-	return opts
+	tlsOpt, err := demoMTLS()
+	if err != nil {
+		return nil, err
+	}
+	if tlsOpt != nil {
+		opts = append(opts, tlsOpt)
+	}
+	return opts, nil
 }
 
 func runSeed(listen, label, healthAddr, webAddr, webDir string) error {
@@ -165,6 +184,10 @@ func runSeed(listen, label, healthAddr, webAddr, webDir string) error {
 		return errors.New("seed listen address cannot be empty")
 	}
 
+	base, err := commonOptions(label, healthAddr)
+	if err != nil {
+		return err
+	}
 	if webDir == "" {
 		webDir = filepath.Join(srcPath(), "seed", "web")
 	}
@@ -189,7 +212,7 @@ func runSeed(listen, label, healthAddr, webAddr, webDir string) error {
 
 	session.Lifetime.OnClosed(seed.OnSessionClosed)
 
-	opts := append(commonOptions(label, healthAddr),
+	opts := append(base,
 		nano.WithSeed(),
 		nano.WithRegistry(seed.Services),
 		nano.WithOnMemberRemoved(func(m cluster.Member) {
@@ -211,7 +234,11 @@ func runEdge(seedAddr, listen, clientAddr, label, transport, healthAddr string, 
 		return errors.New("client address cannot be empty")
 	}
 
-	opts := append(commonOptions(label, healthAddr),
+	base, err := commonOptions(label, healthAddr)
+	if err != nil {
+		return err
+	}
+	opts := append(base,
 		nano.WithSeedAddr(seedAddr),
 		nano.WithClientAddr(clientAddr),
 		nano.WithRegistry(edge.Services),
@@ -250,7 +277,11 @@ func runChat(seedAddr, listen, label, healthAddr string) error {
 
 	session.Lifetime.OnClosed(chat.OnSessionClosed)
 
-	opts := append(commonOptions(label, healthAddr),
+	base, err := commonOptions(label, healthAddr)
+	if err != nil {
+		return err
+	}
+	opts := append(base,
 		nano.WithSeedAddr(seedAddr),
 		nano.WithRegistry(chat.Services),
 	)
