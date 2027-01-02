@@ -178,3 +178,13 @@ type Discovery interface {
 Cuando se configura `WithDiscovery`, los nodos se registran directamente en tu implementación de descubrimiento y reaccionan dinámicamente a los callbacks `onAdd` y `onRemove` con invalidación automática de rutas persistentes.
 
 El núcleo define `cluster.Discovery`. Debes aportar un adaptador para el registro. El descubrimiento identifica nodos; no instala un Operator ni gestiona las cargas de Kubernetes.
+
+## Contrato de almacenamiento de Seed para adaptadores
+
+**No es una opción de arranque.** Usa un solo Seed integrado sin base de datos o sustitúyelo por `cluster.Discovery`. Reiniciar el mismo Seed no equivale a una conmutación automática. No pongas varios Seed independientes detrás de un balanceador. El [despliegue con varios Seed y sus proveedores](https://github.com/nano-ecosystem/nano/issues/277) sigue en desarrollo.
+
+El nuevo contrato `cluster.SeedStore` es para adaptadores; no configura Edge ni Domain. La aplicación gestiona el cliente de almacenamiento y solo los Seed necesitan credenciales. El núcleo no incorpora controladores de bases de datos. No basta con admitir transacciones:
+
+1. `Read` debe realizar una lectura linealizable por ID exacto de clúster y devolver una copia independiente de `cluster.SeedRecord`. Solo si falta el registro se devuelve la versión inicial a cero con ese ID. Un tiempo de espera agotado no implica ausencia.
+2. `CompareAndSwap` debe comprobar toda la `cluster.SeedVersion` (clúster, titular, ID de arranque, mandato, renovación y revisión) y la vigencia del arrendamiento, si existe, en la misma operación atómica que sustituye el registro y la instantánea. Solo se confirma un cambio persistido. Una discrepancia inequívoca es un conflicto; un resultado incierto es un error.
+3. Al liberar el liderazgo o vencer el arrendamiento, conserva el mandato, la revisión y la instantánea de miembros. La instantánea no restaura el estado del juego.

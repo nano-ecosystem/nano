@@ -178,3 +178,13 @@ type Discovery interface {
 When `WithDiscovery` is configured, nodes register directly with your discovery implementation and react dynamically to `onAdd` and `onRemove` callbacks with automatic sticky-route invalidation.
 
 Core defines `cluster.Discovery`. Supply your own registry adapter. Discovery tracks peers; it does not install an Operator or reconcile Kubernetes workloads.
+
+## Seed storage contract for adapter authors
+
+**Not a startup option.** Use one built-in Seed without a database, or replace it with `cluster.Discovery`. Restarting that Seed is not automatic failover. Do not put independent Seeds behind a load balancer. [Multi-Seed deployment and provider support](https://github.com/nano-ecosystem/nano/issues/277) are still in development.
+
+The new `cluster.SeedStore` contract is for adapters, not Edge or Domain configuration. The application owns the storage client; only Seeds need storage credentials. Core imports no database driver. A transactional database alone is not sufficient:
+
+1. `Read` must return a linearizable, independent `cluster.SeedRecord` for the exact cluster ID. Only a missing record has the initial zero version with that ID. A timeout is not absence.
+2. `CompareAndSwap` must check the entire `cluster.SeedVersion` (cluster, owner, boot ID, epoch, renewal, revision) and any live lease in the same atomic operation that replaces the record and snapshot. Acknowledge durable commits only. Return a conflict for a definite mismatch and an error for an unknown outcome.
+3. Retain the epoch, revision and membership snapshot on release or lease expiry. The snapshot does not restore game state.
