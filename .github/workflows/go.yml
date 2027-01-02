@@ -116,6 +116,31 @@ jobs:
       - name: Verify Windows process cleanup and credential restrictions
         run: go test -v -race -count=1 -timeout=90s -run '^TestWindows' ./internal/cli ./internal/devcert
 
+  transport:
+    name: Authenticated UDP streams (-race)
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: plugins/transport/go.mod
+          cache-dependency-path: plugins/transport/go.sum
+      - name: Test verified streams and datagram faults
+        working-directory: plugins/transport
+        run: |
+          go mod tidy -diff
+          go vet ./...
+          go test -v -race -count=1 -timeout=2m -covermode=atomic -coverpkg=./... -coverprofile=transport.out ./...
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: profile-transport
+          path: plugins/transport/transport.out
+          if-no-files-found: error
+          retention-days: 7
+
   seed-stores:
     name: Seed store conformance (-race)
     runs-on: ubuntu-latest
@@ -152,7 +177,7 @@ jobs:
 
   coverage:
     name: Aggregate coverage (85%)
-    needs: [unit-test, seed-stores, cli-e2e, cli-windows, unified, cluster, resilience]
+    needs: [unit-test, seed-stores, transport, cli-e2e, cli-windows, unified, cluster, resilience]
     # A skipped required job can count as passing. Fail closed instead.
     if: always()
     runs-on: ubuntu-latest

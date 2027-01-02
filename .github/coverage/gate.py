@@ -58,9 +58,14 @@ def aggregate(root):
     # every engine and a disjoint namespace before combining the unions.
     seed = merge([root / f"seed-{engine}.out" for engine in ("unit", *engines)])
     prefix = MODULE + "/plugins/seed/"
-    if any(k.startswith(prefix) for k in core) or any(not k.startswith(prefix) for k in seed):
+    streams = merge([root / "transport.out"])
+    base = MODULE + "/plugins/transport"
+    packages = {base, base + "/kcp", base + "/quic", base + "/internal/accept"}
+    if {k.rsplit("/", 1)[0] for k in streams} != packages:
+        raise ValueError("unexpected or missing transport package")
+    if any(k.startswith((prefix, base + "/")) for k in core) or any(not k.startswith(prefix) for k in seed):
         raise ValueError("unexpected module in coverage profile")
-    return core | seed
+    return core | seed | streams
 
 
 def report(blocks):
