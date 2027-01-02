@@ -237,7 +237,7 @@ Useful flags:
 
 ### `nano dev --mtls` (v0.13+)
 
-Use the v0.13 cluster template and matching runtime on Linux or macOS. For an older project, migrate the generated entrypoints and ignore files first. Use one Seed and loopback addresses only, without `--docker`, `--only`, command arguments or `NANO_*` overrides.
+Use the v0.13 cluster template and matching runtime on Linux or macOS. For an older project, migrate the generated entrypoints and ignore files first. Use loopback addresses only, without `--docker`, `--only`, command arguments or `NANO_*` overrides.
 
 ```bash
 nano init arena --template cluster -m example.com/arena
@@ -249,6 +249,43 @@ nano dev --mtls
 The CLI reuses a project CA (30 days) and distinct node keys (24-hour certificates) under `.nano/mtls/`. Restart to renew leaves within one hour of expiry or issue credentials after `nano add node`. To replace the CA, stop all nodes and run `nano dev --mtls --mtls-reset`. Old key directories are not overwritten. Keep `.nano/` out of Git and Docker; do not deploy it or trust the CA system-wide. Local processes under the same account are not isolated.
 
 `-nano-mtls` → `NANO_CLUSTER_CA_FILE`, `NANO_CLUSTER_CERT_FILE`, `NANO_CLUSTER_KEY_FILE` · [gRPC mTLS](./transports_and_security.md)
+
+### Three Seeds on one development machine
+
+Without `--seed-store`, the example above uses one Seed. To try HA, choose one row. Use Go 1.26+, the matching CLI and an empty disposable store on a trusted host. The CLI does not install the store. Run one project at a time.
+
+| `--seed-store` | Go | `NANO_SEED_DSN` |
+| --- | --- | --- |
+| `etcd` | `github.com/nano-ecosystem/nano/plugins/seed/etcd` | `http://127.0.0.1:2379` |
+| `postgres` | `github.com/nano-ecosystem/nano/plugins/seed/postgres` | `host=127.0.0.1 port=5432 dbname=arena user=USER password=PASSWORD sslmode=verify-full` |
+| `mysql` | `github.com/nano-ecosystem/nano/plugins/seed/mysql` | `USER:PASSWORD@tcp(127.0.0.1:3306)/arena?tls=true` |
+| `tidb` | `github.com/nano-ecosystem/nano/plugins/seed/tidb` | `USER:PASSWORD@tcp(127.0.0.1:4000)/arena?tls=true` |
+
+Set `store` to the first column. The etcd template accepts only a local IP over HTTP, without credentials. For SQL, enter a migration DSN and then a restricted writer DSN at the Bash prompts. Use `lib/pq` for PostgreSQL and `go-sql-driver/mysql` for MySQL or TiDB. Replace the placeholders; never save secrets in `nano.yaml` or shell history.
+
+```bash
+(
+  set -e
+  store=etcd
+  nano init -t cluster --seed-store "$store" "game-$store"
+  cd "game-$store"
+  go mod tidy
+  go test -race ./...
+  if [ "$store" = etcd ]; then
+    export NANO_SEED_DSN=http://127.0.0.1:2379
+  else
+    read -rs -p 'Migration DSN: ' NANO_SEED_DSN; echo
+    export NANO_SEED_DSN
+    go run ./cmd/seed -migrate
+    read -rs -p 'Writer DSN: ' NANO_SEED_DSN; echo
+  fi
+  nano dev --mtls --no-watch
+)
+```
+
+`--seed-store` selects the compiled adapter. `nano.yaml` supplies `seed_store` (must match), `cluster_id` (project name by default), unique node names and endpoints. The CLI replaces inherited `NANO_*` settings and passes `NANO_SEED_DSN` only to Seeds. No per-node arguments, environment overrides or `nano add node`. Wait for one leader, two standbys and matching Edge/Room routes before sending traffic.
+
+[Seed HA](./clustering.md) · [`/stats`](./observability_and_operations.md)
 
 ---
 
@@ -280,7 +317,7 @@ room-1  domain  127.0.0.1:28082  ready   2      42        0      3        room
 edge-1  edge    127.0.0.1:28081  ready   42     42        0      3        -
 ```
 
-In single-shot mode (without `--watch`), `nano stats` exits `0` only when every target node is reachable, healthy, and ready—making it easy to embed in deployment and CI smoke checks.
+Without `--watch`, exit 0 requires all targets healthy and ready. Exception: a healthy HA standby can return 503 on `/readyz` if exactly one ready leader is observed in the same query. A standby alone is insufficient.
 
 ## Next Steps
 

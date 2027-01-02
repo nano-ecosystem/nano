@@ -70,6 +70,6 @@ offline checks. From the repository root, run
 `bash .github/coverage/seed.sh` on a disposable Linux host with Docker,
 Go 1.26 and OpenSSL. Use a fresh checkout with ports 25001–25004 free.
 The script starts four pinned images in sequence on loopback, checks real
-writes and removes only its own containers. It writes five profiles to
+writes and removes only its own containers. It writes nine profiles (including four CLI runs) to
 `profiles/`. It uses TiDB's single-process test engine, not a multi-region
 cluster. It tests neither database replication nor disk-loss recovery.

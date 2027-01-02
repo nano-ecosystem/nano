@@ -237,7 +237,7 @@ Flags útiles:
 
 ### `nano dev --mtls` (v0.13+)
 
-Usa la plantilla de clúster v0.13 y su biblioteca en Linux o macOS. Migra primero los puntos de entrada y las exclusiones de proyectos antiguos. Solo se admite un Seed y direcciones de bucle local, sin `--docker`, `--only`, argumentos ni redefiniciones de `NANO_*`.
+Usa la plantilla de clúster v0.13 y su biblioteca en Linux o macOS. Migra primero los puntos de entrada y las exclusiones de proyectos antiguos. Solo se admiten direcciones de bucle local, sin `--docker`, `--only`, argumentos ni redefiniciones de `NANO_*`.
 
 ```bash
 nano init arena --template cluster -m example.com/arena
@@ -249,6 +249,43 @@ nano dev --mtls
 La CLI reutiliza la CA del proyecto (30 días) y claves individuales (certificados de 24 horas) en `.nano/mtls/`. Reinicia en la última hora para renovar o después de `nano add node` para emitir otro certificado. Detén todos los nodos y ejecuta `nano dev --mtls --mtls-reset` para cambiar la CA. No se sobrescriben claves antiguas. Excluye `.nano/` de Git y Docker. No lo despliegues ni instales la CA en el sistema. Los procesos de una misma cuenta no están aislados.
 
 `-nano-mtls` → `NANO_CLUSTER_CA_FILE`, `NANO_CLUSTER_CERT_FILE`, `NANO_CLUSTER_KEY_FILE` · [gRPC mTLS](./transports_and_security.md)
+
+### Tres Seed en un equipo de desarrollo
+
+El ejemplo anterior omite `--seed-store` y usa un solo Seed. Para probar HA, elige una fila. Necesitas Go 1.26+, una CLI compatible y un almacén temporal vacío en un equipo de confianza. La CLI no instala el motor. Ejecuta un proyecto a la vez.
+
+| `--seed-store` | Go | `NANO_SEED_DSN` |
+| --- | --- | --- |
+| `etcd` | `github.com/nano-ecosystem/nano/plugins/seed/etcd` | `http://127.0.0.1:2379` |
+| `postgres` | `github.com/nano-ecosystem/nano/plugins/seed/postgres` | `host=127.0.0.1 port=5432 dbname=arena user=USER password=PASSWORD sslmode=verify-full` |
+| `mysql` | `github.com/nano-ecosystem/nano/plugins/seed/mysql` | `USER:PASSWORD@tcp(127.0.0.1:3306)/arena?tls=true` |
+| `tidb` | `github.com/nano-ecosystem/nano/plugins/seed/tidb` | `USER:PASSWORD@tcp(127.0.0.1:4000)/arena?tls=true` |
+
+Asigna a `store` el valor de la primera columna. La plantilla de etcd solo acepta una IP de bucle local por HTTP sin credenciales. Para SQL, introduce en Bash primero el DSN de migración y luego el de escritura con permisos mínimos. Usa `lib/pq` con PostgreSQL y `go-sql-driver/mysql` con MySQL o TiDB. Sustituye los marcadores y no guardes secretos en `nano.yaml` ni en el historial.
+
+```bash
+(
+  set -e
+  store=etcd
+  nano init -t cluster --seed-store "$store" "game-$store"
+  cd "game-$store"
+  go mod tidy
+  go test -race ./...
+  if [ "$store" = etcd ]; then
+    export NANO_SEED_DSN=http://127.0.0.1:2379
+  else
+    read -rs -p 'Migration DSN: ' NANO_SEED_DSN; echo
+    export NANO_SEED_DSN
+    go run ./cmd/seed -migrate
+    read -rs -p 'Writer DSN: ' NANO_SEED_DSN; echo
+  fi
+  nano dev --mtls --no-watch
+)
+```
+
+`--seed-store` elige el adaptador que se compila. En `nano.yaml`, indica `seed_store` (debe coincidir), `cluster_id` (el nombre del proyecto por defecto) y nombres y direcciones únicos. La CLI sustituye las variables `NANO_*` heredadas y solo pasa `NANO_SEED_DSN` a los Seed. No se admiten argumentos o variables por nodo ni `nano add node`. Antes de enviar tráfico, espera a que haya un líder, dos suplentes y rutas coherentes en Edge y Room.
+
+[Seed HA](./clustering.md) · [`/stats`](./observability_and_operations.md)
 
 ---
 
@@ -280,7 +317,7 @@ room-1  domain  127.0.0.1:28082  ready   2      42        0      3        room
 edge-1  edge    127.0.0.1:28081  ready   42     42        0      3        -
 ```
 
-En modo de consulta única (sin `--watch`), `nano stats` termina con código de salida `0` únicamente cuando todos los nodos objetivo son accesibles, están saludables y listos, lo que facilita integrarlo en comprobaciones rápidas de despliegue y CI.
+Sin `--watch`, el código 0 exige que todos los destinos estén sanos y listos. Excepción: `/readyz` puede devolver 503 en un suplente sano si la misma consulta detecta exactamente un líder listo. Consultar solo al suplente no basta.
 
 ## Próximos pasos
 

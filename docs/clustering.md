@@ -181,7 +181,11 @@ Core defines `cluster.Discovery`. Supply your own registry adapter. Discovery tr
 
 ## Preview: Seed HA with your own store
 
-One Seed needs no database. Do not put independent Seeds behind a load balancer. This opt-in API is on the development branch, not in v0.12.0. Supply a tested storage adapter. The CLI does not configure HA yet.
+The single-Seed default needs no database. Never load balance independent Seeds. HA is opt-in for v0.13, not v0.12.0. Try the [local CLI walkthrough](./cli.md) before deploying.
+
+Use a dedicated database and one durable writer. Disable stale reads, replica routing and TiDB low-resolution timestamps. Never promote a replica that may lose committed writes. Apply the provider’s `Schema` once as a migrator. Grant the runtime account only `SELECT`, `INSERT`, `UPDATE` on `nano_seed_v1`. For etcd grant read/write on the prefix below and lease operations. The ID is UTF-8 encoded with unpadded base64url. Exact keys isolate clusters, not permissions. Separate trust domains need independent credentials and stores. Verify storage TLS separately: cluster mTLS stops at the node.
+
+`/nano/seed/v1/<base64url(cluster_id)>/`
 
 Use the same cluster ID, 2–32 distinct endpoints, one shared durable store and a dedicated cluster CA. Set a unique node ID per process and a certificate for its host. Do not combine this option with `WithDiscovery`, `WithSeedAddr` or `WithOnMemberRemoved`. Only dedicated Seeds get storage credentials. This snippet shows options, not a complete provider.
 

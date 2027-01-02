@@ -237,7 +237,7 @@ nano dev
 
 ### `nano dev --mtls` (v0.13+)
 
-Linux 또는 macOS에서 v0.13 클러스터 템플릿과 호환 런타임을 사용하세요. 기존 프로젝트는 진입점과 제외 파일을 먼저 갱신하세요. 단일 Seed와 루프백 주소만 지원합니다. `--docker`, `--only`, 노드 인수 또는 `NANO_*` 재정의는 허용되지 않습니다.
+Linux 또는 macOS에서 v0.13 클러스터 템플릿과 호환 런타임을 사용하세요. 기존 프로젝트는 진입점과 제외 파일을 먼저 갱신하세요. 루프백 주소만 지원합니다. `--docker`, `--only`, 노드 인수 또는 `NANO_*` 재정의는 허용되지 않습니다.
 
 ```bash
 nano init arena --template cluster -m example.com/arena
@@ -249,6 +249,43 @@ nano dev --mtls
 CLI는 `.nano/mtls/`에 프로젝트 CA(30일)와 노드별 키(인증서 24시간)를 저장합니다. 만료 전 한 시간 이내에 재시작하면 갱신되며 `nano add node` 후 재시작하면 새 인증서가 발급됩니다. CA를 교체하려면 모든 노드를 중지하고 `nano dev --mtls --mtls-reset`을 실행하세요. 기존 키는 덮어쓰지 않습니다. Git과 Docker에서 `.nano/`를 제외하고 배포하거나 시스템에 CA를 등록하지 마세요. 동일한 계정의 프로세스 간에는 격리가 없습니다.
 
 `-nano-mtls` → `NANO_CLUSTER_CA_FILE`, `NANO_CLUSTER_CERT_FILE`, `NANO_CLUSTER_KEY_FILE` · [gRPC mTLS](./transports_and_security.md)
+
+### 개발 환경에서 Seed 세 개 실행하기
+
+위 예제에서 `--seed-store`를 생략하면 Seed 하나만 실행됩니다. HA를 시험하려면 아래에서 한 행을 선택하고 Go 1.26 이상, 호환 CLI 및 신뢰할 수 있는 호스트의 빈 임시 저장소를 준비하세요. CLI는 저장소를 설치하지 않습니다. 프로젝트는 한 번에 하나만 실행하세요.
+
+| `--seed-store` | Go | `NANO_SEED_DSN` |
+| --- | --- | --- |
+| `etcd` | `github.com/nano-ecosystem/nano/plugins/seed/etcd` | `http://127.0.0.1:2379` |
+| `postgres` | `github.com/nano-ecosystem/nano/plugins/seed/postgres` | `host=127.0.0.1 port=5432 dbname=arena user=USER password=PASSWORD sslmode=verify-full` |
+| `mysql` | `github.com/nano-ecosystem/nano/plugins/seed/mysql` | `USER:PASSWORD@tcp(127.0.0.1:3306)/arena?tls=true` |
+| `tidb` | `github.com/nano-ecosystem/nano/plugins/seed/tidb` | `USER:PASSWORD@tcp(127.0.0.1:4000)/arena?tls=true` |
+
+`store`를 첫 열의 값으로 바꾸세요. etcd 템플릿은 자격 증명 없이 루프백 IP로 연결하는 HTTP만 허용합니다. SQL은 Bash 안내에 따라 마이그레이션 DSN과 최소 권한 쓰기 DSN을 차례로 입력하세요. PostgreSQL은 `lib/pq`, MySQL과 TiDB는 `go-sql-driver/mysql`을 사용합니다. 예시 값을 바꾸고 비밀 정보는 `nano.yaml`이나 셸 기록에 남기지 마세요.
+
+```bash
+(
+  set -e
+  store=etcd
+  nano init -t cluster --seed-store "$store" "game-$store"
+  cd "game-$store"
+  go mod tidy
+  go test -race ./...
+  if [ "$store" = etcd ]; then
+    export NANO_SEED_DSN=http://127.0.0.1:2379
+  else
+    read -rs -p 'Migration DSN: ' NANO_SEED_DSN; echo
+    export NANO_SEED_DSN
+    go run ./cmd/seed -migrate
+    read -rs -p 'Writer DSN: ' NANO_SEED_DSN; echo
+  fi
+  nano dev --mtls --no-watch
+)
+```
+
+`--seed-store`로 컴파일할 어댑터를 고릅니다. `nano.yaml`에 `seed_store`(어댑터와 일치), `cluster_id`(기본값은 프로젝트 이름), 고유한 노드 이름과 주소를 지정하세요. CLI는 상속된 `NANO_*` 설정을 대체하며 Seed에만 `NANO_SEED_DSN`을 전달합니다. 노드별 인수, 환경 변수 재정의 및 `nano add node`는 지원하지 않습니다. 리더 하나와 대기 노드 두 개가 확인되고 Edge와 Room 경로가 일치한 후 요청을 보내세요.
+
+[Seed HA](./clustering.md) · [`/stats`](./observability_and_operations.md)
 
 ---
 
@@ -280,7 +317,7 @@ room-1  domain  127.0.0.1:28082  ready   2      42        0      3        room
 edge-1  edge    127.0.0.1:28081  ready   42     42        0      3        -
 ```
 
-단발성 모드(`--watch` 미지정)에서 `nano stats`는 모든 대상 노드가 연결 가능하고 정상(healthy)이며 준비 완료(ready) 상태일 때만 종료 코드 `0`을 반환하므로 배포 검증 및 CI 스모크 테스트에 손쉽게 통합할 수 있습니다.
+`--watch`가 없으면 모든 대상이 정상이고 준비된 경우에 종료 코드 0을 반환합니다. 단, 같은 조회에서 준비된 리더가 정확히 하나 확인되면 정상 대기 노드의 `/readyz`는 503이어도 됩니다. 대기 노드만 조회하면 실패합니다.
 
 ## 다음 단계
 

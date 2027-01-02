@@ -129,6 +129,17 @@ func (a *App) executeDev(ctx context.Context, opts devOptions) error {
 	projectDir := filepath.Dir(manifestPath)
 
 	if opts.docker {
+		data, e := os.ReadFile(manifestPath)
+		if e != nil {
+			return runtimeErrorf("nano dev: %v", e)
+		}
+		m, err := ParseManifest(data)
+		if err != nil {
+			return runtimeErrorf("nano dev: %v", err)
+		}
+		if m.SeedStore != "" || m.ClusterID != "" || len(m.endpoints()) > 1 {
+			return runtimeErrorf("nano dev: Seed HA requires --mtls, not --docker")
+		}
 		return a.runDevDocker(ctx, projectDir)
 	}
 
@@ -219,6 +230,7 @@ type runningNode struct {
 }
 
 type devRunner struct {
+	ha           []string
 	files        map[string]devcert.Files
 	app          *App
 	manifestPath string
@@ -327,6 +339,9 @@ func (r *devRunner) run(ctx context.Context, manifest *Manifest) error {
 }
 
 func (r *devRunner) startTopology(ctx context.Context, manifest *Manifest) error {
+	if err := r.prepareHA(manifest); err != nil {
+		return err
+	}
 	ordered, err := manifest.StartupOrder()
 	if err != nil {
 		return err
@@ -365,6 +380,10 @@ func (r *devRunner) startTopology(ctx context.Context, manifest *Manifest) error
 	}
 
 	seedAddr := manifest.SeedAddr()
+	var seeds []NodeSpec
+	if r.ha != nil {
+		seedAddr = ""
+	}
 	for idx, n := range nodes {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -378,6 +397,16 @@ func (r *devRunner) startTopology(ctx context.Context, manifest *Manifest) error
 			return fmt.Errorf("start node %q: %w", n.Name, err)
 		}
 		r.running[n.Name] = rn
+		if r.ha != nil && n.Role == RoleSeed {
+			seeds = append(seeds, n)
+			if len(seeds) == len(manifest.endpoints()) {
+				if err := waitHA(ctx, seeds, r.opts.readyTimeout); err != nil {
+					return err
+				}
+				r.logf("Seed HA confirmed one leader and %d standbys", len(seeds)-1)
+			}
+			continue
+		}
 
 		if n.HealthAddr != "" {
 			r.logf("waiting for %s /readyz (%s)...", n.Name, n.HealthAddr)
@@ -395,6 +424,11 @@ func (r *devRunner) startTopology(ctx context.Context, manifest *Manifest) error
 		}
 	}
 
+	if r.ha != nil {
+		if err := waitForRoutes(ctx, nodes, r.opts.readyTimeout); err != nil {
+			return err
+		}
+	}
 	r.logf("all %d node(s) running", len(nodes))
 	return nil
 }
@@ -402,6 +436,7 @@ func (r *devRunner) startTopology(ctx context.Context, manifest *Manifest) error
 func (r *devRunner) buildNode(ctx context.Context, cmdPkg, outPath string) error {
 	cmd := exec.CommandContext(ctx, "go", "build", "-o", outPath, cmdPkg)
 	cmd.Dir = r.projectDir
+	cmd.Env = r.processEnv("")
 	var combined bytes.Buffer
 	cmd.Stdout = &combined
 	cmd.Stderr = &combined
@@ -420,7 +455,7 @@ func (r *devRunner) launchNode(n NodeSpec, binPath, seedAddr, color string) (*ru
 	cmd.Dir = r.projectDir
 	configureProcess(cmd)
 
-	env := os.Environ()
+	env := r.processEnv(n.Role)
 	env = append(env,
 		"NANO_NODE_NAME="+n.Name,
 		"NANO_NODE_ROLE="+n.Role,

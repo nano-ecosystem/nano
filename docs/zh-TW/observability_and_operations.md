@@ -24,6 +24,25 @@ make e2e-examples-cluster
 
 僅在節點狀態仍有效且任期和修訂號相同時，比較 `seed.membershipDigest`。值不同代表成員清單不一致。在 HA 模式下，Domain 初次建立工作階段鏡像時，透過 mTLS 直接向原始 Edge 登記。每個鏡像只多一次 RPC，不是每則訊息都要登記。用戶端中斷連線時，清理不再依賴中間 Domain 在線，但 Edge 必須能直連所有造訪過的 Domain。
 
+### 驗證主節點切換
+
+在 [CLI 專案](./cli.md)另開終端機，從 Edge 觀察，而非只看 Seed。下列欄位為範例，實際值會變動。請勿公開診斷連接埠。
+
+```sh
+nano stats --json | jq '.nodes[] | {node, status, seed}'
+curl -fsS http://127.0.0.1:28081/stats | jq '.seed | {leader, epoch, revision, stale}'
+```
+
+```json
+{"leader":"seed-b","epoch":1,"revision":2,"stale":false}
+```
+
+存活探針使用 `/healthz`，備援節點的 `/readyz` 回傳 503 屬正常現象。若出現 `expected one mTLS leader`，請檢查 CA、位址、資料表結構、權限及寫入端延遲（每次儲存呼叫限 750 毫秒）。若出現 `Room routes did not converge`，請比對最新快照並檢查雙向 RPC。逾時不代表寫入失敗，應恢復原仲裁儲存，不可盲目重送或倒回儲存狀態。
+
+在隔離的 Nano 儲存庫執行 `make chaos-smoke`，以可控儲存演練停止主節點、失去仲裁、舊主寫入與恢復。在備有 Docker 與 OpenSSL 的暫用 Linux 主機上執行 `bash .github/coverage/seed.sh`，可驗證四種真實引擎及產生的應用程式。另一次本機實測中，分別終止四種後端的主 Seed，兩個業務節點均在 5.91–7.84 秒內觀察到新任期，切換前後的請求及推播都成功。測試目標為 8 秒內偵測、失去主節點或恢復仲裁後 12 秒內選主、選主後 10 秒內收斂。這並非 SLA，也未驗證資料庫複寫。
+
+升級時請以新的 ID、CA 及命名空間另建完整叢集。驗證加入、請求及推播後再切換流量並排空舊連線。回復時停止新叢集接入，再切回隔離的舊叢集。請勿混用新舊節點或在線上變更儲存。[設計文章預計於 v0.14 發表](https://github.com/nano-ecosystem/nano/issues/337)。
+
 節點間 gRPC 預設為明文。請在**所有** Seed、Edge、Domain 啟用 `WithClusterMTLS`，以雙向 TLS 1.3 保護服務探索回傳的節點、反向推播與跨節點呼叫。`WithTLS` 只保護用戶端入口。叢集 mTLS 不可與 `WithGRPCOptions` 混用。
 
 確認 `/stats` 顯示 `clusterMTLS: true`，並驗證實際請求和推播。明文節點與 mTLS 節點無法混用。遷移時另建加密叢集，驗證後排空舊叢集再切換流量；復原時切回舊叢集。輪替時先部署新舊根憑證，再更換節點憑證，最後移除舊根。每個階段皆須重新啟動節點以重新載入憑證並連線。

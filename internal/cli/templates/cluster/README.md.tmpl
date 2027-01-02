@@ -2,7 +2,23 @@
 
 A distributed multi-node [Nano](https://nanogg.dev) cluster built on the **Unified Node Architecture** (`Seed` + `Edge` + `Room` domain).
 
-## Quick Start
+{{if .SeedStore}}## Local Seed HA with {{.SeedStore}}
+
+Run `go mod tidy` and `go test -race ./...`. Use a new isolated local
+{{.SeedStore}} instance. Set `NANO_SEED_DSN` in the shell running Nano,
+never in nano.yaml, Git or command arguments.
+{{if eq .SeedStore "etcd"}}Use a loopback endpoint such as `http://127.0.0.1:2379`.
+This development example is not for remote or production storage.
+{{else}}Use a {{if eq .SeedStore "postgres"}}lib/pq{{else}}go-sql-driver/mysql{{end}} DSN. Create a dedicated database and run
+`go run ./cmd/seed -migrate` once with a migration account. Then use a
+writer account with only SELECT, INSERT and UPDATE on nano_seed_v1.
+{{end}}
+Start with `nano dev --mtls`. In another shell, inspect
+`nano stats --json`. Expect one leader and two standbys. Standby readiness
+is intentionally false. The Edge and Room should agree on the leader
+and membership. To change backends, start a separate cluster; do not
+switch stores under a running one. See the [guide](https://nanogg.dev/docs/clustering/).
+{{else}}## Quick Start
 
 ```bash
 go mod tidy
@@ -26,3 +42,4 @@ Or run containerized with Docker Compose:
 ```bash
 nano dev --docker
 ```
+{{end}}

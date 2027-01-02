@@ -25,6 +25,7 @@ import (
 	"embed"
 	"errors"
 	"fmt"
+	"go/format"
 	"io/fs"
 	"os"
 	"path"
@@ -41,6 +42,7 @@ var embeddedTemplates embed.FS
 
 // TemplateData provides template variables when scaffolding a Nano project.
 type TemplateData struct {
+	SeedStore   string
 	ClusterMTLS string
 	ProjectName string
 	Module      string
@@ -85,6 +87,7 @@ func isBuiltinTemplate(name string) bool {
 
 func (a *App) newInitCmd() *cobra.Command {
 	var (
+		seedStore   string
 		tmplName    string
 		modulePath  string
 		serializer  string
@@ -118,12 +121,18 @@ func (a *App) newInitCmd() *cobra.Command {
 				mod = projectName
 			}
 
+			if seedStore != "" && (!validHAID(projectName) || strings.ContainsAny(projectName, ":#'\"")) {
+				return usageErrorf("nano init: invalid Seed HA project name")
+			}
+			if seedStore != "" && (!supportedStore(seedStore) || tmplName != "cluster" || templateDir != "" || force) {
+				return usageErrorf("nano init: Seed HA requires a fresh cluster template and --seed-store etcd, postgres, mysql or tidb")
+			}
 			if err := ensureTargetDir(targetDir, force); err != nil {
 				return runtimeErrorf("nano init: %v", err)
 			}
 
 			data := TemplateData{
-				ClusterMTLS: clusterMTLSOption,
+				SeedStore: seedStore, ClusterMTLS: clusterMTLSOption,
 				ProjectName: projectName,
 				Module:      mod,
 				NanoVersion: "v" + nano.Version,
@@ -194,11 +203,20 @@ func (a *App) newInitCmd() *cobra.Command {
 			_, _ = fmt.Fprintf(a.Stdout, "  cd %s\n", targetArg)
 			_, _ = fmt.Fprintf(a.Stdout, "  go mod tidy\n")
 			_, _ = fmt.Fprintf(a.Stdout, "  go test -race -count=1 ./...\n")
-			_, _ = fmt.Fprintf(a.Stdout, "  nano dev\n")
+			if seedStore != "" {
+				_, _ = fmt.Fprintln(a.Stdout, "  # Configure NANO_SEED_DSN as described in README.md")
+				if seedStore != "etcd" {
+					_, _ = fmt.Fprintln(a.Stdout, "  go run ./cmd/seed -migrate")
+				}
+				_, _ = fmt.Fprintln(a.Stdout, "  nano dev --mtls")
+			} else {
+				_, _ = fmt.Fprintf(a.Stdout, "  nano dev\n")
+			}
 			return nil
 		},
 	}
 
+	cmd.Flags().StringVar(&seedStore, "seed-store", "", "Generate an mTLS cluster with three Seeds (etcd, postgres, mysql or tidb)")
 	cmd.Flags().StringVarP(&tmplName, "template", "t", "unified", "Project template (unified, cluster, ws-chat)")
 	cmd.Flags().StringVarP(&modulePath, "module", "m", "", "Go module path (default: project directory name)")
 	cmd.Flags().StringVarP(&serializer, "serializer", "s", "json", "Payload serializer (json or protobuf)")
@@ -244,6 +262,14 @@ func renderTemplateTree(srcFS fs.FS, srcRoot, dstDir string, data TemplateData) 
 		if srcRoot == "." {
 			rel = p
 		}
+		if srcRoot == "templates/cluster" {
+			if data.SeedStore == "" && rel == "internal/seedconfig" {
+				return fs.SkipDir
+			}
+			if data.SeedStore == "" && rel == "cmd/seed/store.go.tmpl" || data.SeedStore != "" && (rel == "Dockerfile.tmpl" || rel == "docker-compose.yml.tmpl") {
+				return nil
+			}
+		}
 		if d.IsDir() {
 			return os.MkdirAll(filepath.Join(dstDir, filepath.FromSlash(rel)), 0o755)
 		}
@@ -263,6 +289,12 @@ func renderTemplateTree(srcFS fs.FS, srcRoot, dstDir string, data TemplateData) 
 			}
 		}
 
+		if data.SeedStore != "" && strings.HasSuffix(outRel, ".go") {
+			content, err = format.Source(content)
+			if err != nil {
+				return fmt.Errorf("format %s: %w", outRel, err)
+			}
+		}
 		outPath := filepath.Join(dstDir, filepath.FromSlash(outRel))
 		if err := os.MkdirAll(filepath.Dir(outPath), 0o755); err != nil {
 			return err

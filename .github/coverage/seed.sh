@@ -28,6 +28,13 @@ run_store() {
     -run '^TestProvider$' -covermode=atomic -coverpkg=./... \
     -coverprofile="$out/seed-$engine.out" . | tee "$work/$engine.log"
   grep -q '^--- PASS: TestProvider ' "$work/$engine.log"
+  (
+    cd "$root"
+    GOWORK=off NANO_TEST_BACKEND="$engine" NANO_TEST_STORE="$dsn" go test \
+      -v -race -count=1 -timeout=3m -run '^TestDevSeedStore$' -covermode=atomic \
+      -coverprofile="$out/seed-$engine-cli.out" ./internal/cli | tee "$work/$engine-cli.log"
+    grep -q '^--- PASS: TestDevSeedStore ' "$work/$engine-cli.log"
+  )
   docker rm -f -v "$cid" >/dev/null
   cid=
 }

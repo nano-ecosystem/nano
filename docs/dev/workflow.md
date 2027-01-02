@@ -80,7 +80,8 @@ different source files, so their statement inventories differ.
 3. The [Seed provider suite](../../.github/coverage/seed.sh) uses a temporary
    workspace for the same checkout. Its own complete module inventory and
    four disposable store profiles (etcd, PostgreSQL, MySQL and TiDB) are
-   mandatory and disjoint from Core. The gate combines all 22 profiles.
+   mandatory and disjoint from Core. Each engine also checks a generated HA project against the same
+   revision. The gate combines all 26 profiles.
 4. [The gate](../../.github/coverage/gate.py) identifies a block by file and
    source coordinates and counts its statements once if **any** run hit
    it. It checks `100 * covered >= 85 * total` before display rounding.

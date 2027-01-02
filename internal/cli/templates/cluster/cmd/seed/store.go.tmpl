@@ -1,0 +1,53 @@
+package main
+
+import (
+ "context"
+ "log"
+ "os"
+ "time"
+{{if eq .SeedStore "etcd"}}
+ "net"
+ "net/url"
+ v3 "go.etcd.io/etcd/client/v3"
+{{else}}
+ "database/sql"
+ {{if eq .SeedStore "postgres"}}_ "github.com/lib/pq"{{else}}_ "github.com/go-sql-driver/mysql"{{end}}
+{{end}}
+ "github.com/nano-ecosystem/nano/cluster"
+ provider "github.com/nano-ecosystem/nano/plugins/seed/{{.SeedStore}}"
+)
+
+const backend = "{{.SeedStore}}"
+
+// Only this development Seed reads the connection string. Never log it.
+func openStore(migrate bool)(cluster.SeedStore, func()) {
+ dsn:=os.Getenv("NANO_SEED_DSN")
+ if dsn=="" {log.Fatal("set NANO_SEED_DSN on the Seed")}
+ ctx,cancel:=context.WithTimeout(context.Background(),5*time.Second)
+ defer cancel()
+{{if eq .SeedStore "etcd"}}
+ if migrate{log.Fatal("etcd does not require a schema")}
+ u,err:=url.Parse(dsn)
+ if err!=nil||u.Scheme!="http"||u.User!=nil||!net.ParseIP(u.Hostname()).IsLoopback()||u.Port()==""||u.Path!=""||u.RawQuery!=""||u.Fragment!=""{
+  log.Fatal("use a disposable etcd endpoint on a loopback IP")
+ }
+ client,err:=v3.New(v3.Config{Endpoints:[]string{dsn},DialTimeout:2*time.Second})
+ if err!=nil{log.Fatal("invalid etcd configuration")}
+ if _,err=client.Status(ctx,dsn);err!=nil{log.Fatal("etcd unavailable")}
+ store,err:=provider.New(client)
+ if err!=nil{log.Fatal("cannot initialize etcd store")}
+ return store,func(){_=client.Close()}
+{{else}}
+ db,err:=sql.Open("{{if eq .SeedStore "postgres"}}postgres{{else}}mysql{{end}}",dsn)
+ if err!=nil||db.PingContext(ctx)!=nil {log.Fatal("Seed database unavailable; check NANO_SEED_DSN")}
+ closeDB:=func(){_=db.Close()}
+ if migrate {
+  if _,err:=db.ExecContext(ctx,provider.Schema);err!=nil{log.Fatal("Seed schema migration failed")}
+  return nil,closeDB
+ }
+ store,err:=provider.New(db)
+ if err!=nil{log.Fatal("cannot initialize Seed store")}
+ if _,err=store.Read(ctx,os.Getenv("NANO_CLUSTER_ID"));err!=nil{log.Fatal("cannot read Seed authority; check schema, permissions and cluster ID")}
+ return store,closeDB
+{{end}}
+}

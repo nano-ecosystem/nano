@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -20,23 +21,59 @@ import (
 )
 
 func TestDevMTLSScaffold(t *testing.T) {
+	testDevScaffold(t, "", "")
+}
+
+// TestDevSeedStore exercises the generated app against a disposable
+// instance supplied by the provider CI job, not a user's configured DSN.
+func TestDevSeedStore(t *testing.T) {
+	backend, dsn := os.Getenv("NANO_TEST_BACKEND"), os.Getenv("NANO_TEST_STORE")
+	if backend == "" && dsn == "" {
+		t.Skip("run the disposable store suite")
+	}
+	if !supportedStore(backend) || dsn == "" {
+		t.Fatal("invalid provider fixture")
+	}
+	t.Setenv("GOWORK", "off")
+	t.Setenv("NANO_TEST_STORE", "")
+	testDevScaffold(t, backend, dsn)
+}
+
+func testDevScaffold(t *testing.T, backend, dsn string) {
 	work := t.TempDir()
 	project := filepath.Join(work, "demo")
 	var stdout, stderr syncBuffer
 	app := &App{WorkDir: work, Stdout: &stdout, Stderr: &stderr}
-	if code := app.Run([]string{"init", "--template", "cluster", "--module", "example.com/demo", "demo"}); code != 0 {
+	args := []string{"init", "--template", "cluster", "--module", "example.com/demo", "demo"}
+	if backend != "" {
+		args = append(args, "--seed-store", backend)
+	}
+	if code := app.Run(args); code != 0 {
 		t.Fatal(stderr.String())
 	}
 	app.WorkDir = project
-	if code := app.Run([]string{"add", "node", "--role", "domain", "match"}); code != 0 {
-		t.Fatal(stderr.String())
+	if backend == "" {
+		if code := app.Run([]string{"add", "node", "--role", "domain", "match"}); code != 0 {
+			t.Fatal(stderr.String())
+		}
 	}
 	root, err := filepath.Abs("../..")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, args := range [][]string{{"mod", "edit", "-replace", "github.com/nano-ecosystem/nano=" + root}, {"mod", "tidy"}} {
+	commands := [][]string{{"mod", "edit", "-replace", "github.com/nano-ecosystem/nano=" + root}}
+	if backend != "" {
+		commands = append(commands, []string{"mod", "edit", "-replace", "github.com/nano-ecosystem/nano/plugins/seed=" + filepath.Join(root, "plugins", "seed")})
+	}
+	commands = append(commands, []string{"mod", "tidy"})
+	if backend != "" && backend != "etcd" {
+		commands = append(commands, []string{"run", "./cmd/seed", "-migrate"})
+	}
+	for _, args := range commands {
 		cmd := exec.CommandContext(t.Context(), "go", args...)
+		if args[0] == "run" {
+			cmd.Env = append(os.Environ(), "NANO_SEED_DSN="+dsn)
+		}
 		cmd.Dir = project
 		if b, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("%v: %s", err, b)
@@ -59,6 +96,9 @@ func TestDevMTLSScaffold(t *testing.T) {
 	if err := SaveManifest(path, m); err != nil {
 		t.Fatal(err)
 	}
+	if backend != "" {
+		t.Setenv("NANO_SEED_DSN", dsn)
+	}
 	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	done := make(chan int, 1)
 	go func() { done <- app.runDevContext(ctx, []string{"--no-watch", "--mtls", "--no-color"}) }()
@@ -72,11 +112,14 @@ func TestDevMTLSScaffold(t *testing.T) {
 		case <-time.After(15 * time.Second):
 			t.Error("dev did not stop")
 		}
+		if dsn != "" && strings.Contains(stdout.String()+stderr.String(), dsn) {
+			t.Error("store connection logged")
+		}
 		if strings.Contains(stdout.String()+stderr.String(), "PRIVATE KEY") {
 			t.Error("key logged")
 		}
 	}()
-	for !strings.Contains(stdout.String(), "all 4 node(s) running") {
+	for !strings.Contains(stdout.String(), fmt.Sprintf("all %d node(s) running", len(m.Nodes))) {
 		select {
 		case <-ctx.Done():
 			t.Fatalf("not ready: %s %s", stderr.String(), stdout.String())
@@ -108,6 +151,22 @@ func TestDevMTLSScaffold(t *testing.T) {
 	}
 	if err != nil || json.Unmarshal(data, &msg) != nil || msg.Content != "secured" || msg.UID != 410 {
 		t.Fatalf("push %+v: %v", msg, err)
+	}
+	if backend != "" {
+		var buf bytes.Buffer
+		inspector := &App{WorkDir: project, Stdout: &buf, Stderr: &stderr}
+		if inspector.Run([]string{"stats", "--json"}) != 0 || strings.Contains(buf.String(), dsn) {
+			t.Fatal("stats did not report a usable HA topology")
+		}
+		var report StatsReport
+		if json.Unmarshal(buf.Bytes(), &report) != nil || len(report.Nodes) != 5 || !topologyReady(report.Nodes) {
+			t.Fatal("invalid HA report")
+		}
+		for _, node := range report.Nodes {
+			if node.Seed == nil || !node.ClusterMTLS {
+				t.Fatal("missing HA observation")
+			}
+		}
 	}
 	for _, file := range []string{".gitignore", ".dockerignore"} {
 		data, err := os.ReadFile(filepath.Join(project, file))

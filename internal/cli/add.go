@@ -175,6 +175,9 @@ func (a *App) newAddNodeCmd() *cobra.Command {
 				return runtimeErrorf("nano add node: %v", err)
 			}
 
+			if m.SeedStore != "" || role == RoleSeed && m.SeedAddr() != "" {
+				return runtimeErrorf("nano add node: cannot generate a single-Seed command in a Seed HA topology")
+			}
 			for _, existing := range m.Nodes {
 				if existing.Name == nodeName {
 					return runtimeErrorf("nano add node: node %q already exists in %s", nodeName, ManifestFilename)
