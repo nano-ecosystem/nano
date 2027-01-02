@@ -1,7 +1,5 @@
 {
   "extends": "astro/tsconfigs/strict",
-  "compilerOptions": {
-    "baseUrl": "."
-  },
-  "include": ["src/**/*", "tests/**/*"]
+  "compilerOptions": { "types": ["bun"] },
+  "include": [".astro/types.d.ts", "src/**/*", "tests/**/*"]
 }
