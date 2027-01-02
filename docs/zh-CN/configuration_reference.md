@@ -68,6 +68,7 @@ order: 10
 | --- | --- | --- |
 | `WithSeed()` | `false` | 启用内置 Seed 控制面，负责集群成员注册、心跳保活与拓扑广播。 |
 | `WithSeedAddr(addr string, retryInterval ...time.Duration)` | `""`（重试间隔 `3s`） | Edge 与 Domain 节点注册连接的 Seed 节点地址。 |
+| `WithSeedHA(cfg cluster.SeedHA)` | `nil` | [预览：需要 mTLS 和 Seed 存储适配器。](./clustering.md) |
 | `WithLabel(label string)` | `""` | 可读的节点标签，展示于集群元数据与 `/stats` 快照中。 |
 | `WithNodeID(nodeID uint64)` | 操作系统 PID | 多 Edge 集群中用于 Snowflake 会话 ID 生成的唯一节点 ID（内部调用 `session.ResetNodeID`）。 |
 | `WithRemoteServiceRoute(route cluster.RemoteServiceRoute)` | 随机选择 | 自定义确定性 Domain 节点路由函数，用于有状态分片。 |

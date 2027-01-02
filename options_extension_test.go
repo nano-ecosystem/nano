@@ -94,3 +94,14 @@ func TestClusterMTLSOptions(t *testing.T) {
 		t.Fatal("dial options leaked or replaced")
 	}
 }
+
+func TestSeedHAEndpointOwnership(t *testing.T) {
+	endpoints := map[string]string{"a": "localhost:23001", "b": "localhost:23002"}
+	apply := WithSeedHA(cluster.SeedHA{NodeID: "room", ClusterID: "arena", Seeds: endpoints})
+	delete(endpoints, "a")
+	var opt cluster.Options
+	apply(&opt)
+	if opt.SeedHA == nil || opt.SeedHA.Seeds["a"] != "localhost:23001" {
+		t.Fatal("HA endpoint ownership leaked")
+	}
+}

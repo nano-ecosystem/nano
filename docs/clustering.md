@@ -179,9 +179,31 @@ When `WithDiscovery` is configured, nodes register directly with your discovery 
 
 Core defines `cluster.Discovery`. Supply your own registry adapter. Discovery tracks peers; it does not install an Operator or reconcile Kubernetes workloads.
 
-## Seed storage contract for adapter authors
+## Preview: Seed HA with your own store
 
-**Not a startup option.** Use one built-in Seed without a database, or replace it with `cluster.Discovery`. Restarting that Seed is not automatic failover. Do not put independent Seeds behind a load balancer. [Multi-Seed deployment and provider support](https://github.com/nano-ecosystem/nano/issues/277) are still in development.
+One Seed needs no database. Do not put independent Seeds behind a load balancer. This opt-in API is on the development branch, not in v0.12.0. Supply a tested storage adapter. The CLI does not configure HA yet.
+
+Use the same cluster ID, 2–32 distinct endpoints, one shared durable store and a dedicated cluster CA. Set a unique node ID per process and a certificate for its host. Do not combine this option with `WithDiscovery`, `WithSeedAddr` or `WithOnMemberRemoved`. Only dedicated Seeds get storage credentials. This snippet shows options, not a complete provider.
+
+```go
+seeds := map[string]string{
+    "a": "seed-a:4000", "b": "seed-b:4000", "c": "seed-c:4000",
+}
+mtls := nano.WithClusterMTLS(caFile, certFile, keyFile)
+if id == "a" || id == "b" || id == "c" {
+    nano.Listen(seeds[id], mtls, nano.WithSeed(), nano.WithSeedHA(cluster.SeedHA{
+        ClusterID: "arena", NodeID: id, Seeds: seeds, Store: store,
+    }))
+} else {
+    nano.Listen(addr, mtls, nano.WithRegistry(components), nano.WithSeedHA(cluster.SeedHA{
+        ClusterID: "arena", NodeID: id, Seeds: seeds,
+    }))
+}
+```
+
+On Edge or Domain, check `/stats` → `seed` for leader, epoch, revision, peer roles and freshness. No confirmed leader means `stale: true`, no leader field, HTTP 503 on `/readyz` and rejection of new clients; existing direct routes remain available. This does not replicate game state. Migrate in a separate cluster and drain; to roll back, return to the old isolated configuration.
+
+## Seed storage contract for adapter authors
 
 The new `cluster.SeedStore` contract is for adapters, not Edge or Domain configuration. The application owns the storage client; only Seeds need storage credentials. Core imports no database driver. A transactional database alone is not sufficient:
 

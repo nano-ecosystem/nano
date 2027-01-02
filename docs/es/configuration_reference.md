@@ -68,6 +68,7 @@ Pasa estas opciones funcionales a `nano.Listen(addr, opts...)`.
 | --- | --- | --- |
 | `WithSeed()` | `false` | Habilita el plano de control Seed integrado para el registro de miembros, heartbeats y difusiones de topología. |
 | `WithSeedAddr(addr string, retryInterval ...time.Duration)` | `""` (reintento `3s`) | Dirección del nodo Seed en la que se registran los nodos Edge y Domain. |
+| `WithSeedHA(cfg cluster.SeedHA)` | `nil` | [Vista previa: requiere mTLS y un adaptador en los Seed.](./clustering.md) |
 | `WithLabel(label string)` | `""` | Etiqueta legible del nodo expuesta en los metadatos del clúster y en `/stats`. |
 | `WithNodeID(nodeID uint64)` | PID del SO | ID de nodo Snowflake único para la generación de IDs de sesión en múltiples nodos Edge (invoca `session.ResetNodeID`). |
 | `WithRemoteServiceRoute(route cluster.RemoteServiceRoute)` | Selección aleatoria | Selector determinista personalizado de nodos Domain para particionamiento con estado. |

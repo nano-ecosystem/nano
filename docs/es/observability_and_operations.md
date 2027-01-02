@@ -18,7 +18,9 @@ make e2e-examples-cluster
 | Integrado | [TLS de cliente](./transports_and_security.md) · [Seed / Edge / Domain](./clustering.md) · [`/readyz`](./configuration_reference.md) |
 | Versión del ecosistema | [Go SDK v0.1.0](https://github.com/nano-ecosystem/nano-client-go/releases/tag/v0.1.0) |
 | Requiere adaptador | [Registro externo (`cluster.Discovery`)](./clustering.md) |
-| En proyecto | [Operator](https://github.com/nano-ecosystem/nano/issues/275) · [Seed HA](https://github.com/nano-ecosystem/nano/issues/277) · [KCP / QUIC](https://github.com/nano-ecosystem/nano/issues/280) |
+| En proyecto | [Operator](https://github.com/nano-ecosystem/nano/issues/275) · [KCP / QUIC](https://github.com/nano-ecosystem/nano/issues/280) |
+
+**[Vista previa: alta disponibilidad de Seed con almacenamiento propio](./clustering.md)** — Vista previa: requiere mTLS y un adaptador en los Seed. En Edge o Domain, consulta `seed` en `/stats` para ver el líder, mandato, revisión, roles y vigencia. Sin líder confirmado, se indica `stale: true`, se omite leader y `/readyz` devuelve 503. Se rechazan clientes nuevos y se mantienen las rutas directas existentes. No se replica el estado del juego. Migra a otro clúster y drena las conexiones. Para revertir, vuelve a la configuración anterior aislada. [#277](https://github.com/nano-ecosystem/nano/issues/277)
 
 gRPC entre nodos usa texto plano por defecto. Activa `WithClusterMTLS` en **todos** los Seed, Edge y Domain para usar TLS 1.3 mutuo en el descubrimiento de pares, los envíos inversos y las llamadas entre nodos. `WithTLS` solo protege la entrada de clientes. No combines mTLS con `WithGRPCOptions`.
 

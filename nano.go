@@ -77,7 +77,7 @@ func Listen(addr string, opts ...Option) {
 	}
 
 	// Default to unified mode when running outside a cluster.
-	if !opt.IsSeed && opt.SeedAddr == "" && opt.Discovery == nil && opt.ClientAddr == "" {
+	if !opt.IsSeed && opt.SeedAddr == "" && opt.Discovery == nil && opt.SeedHA == nil && opt.ClientAddr == "" {
 		log.Println("Starting Nano node in unified mode")
 		opt.ClientAddr = addr
 	}

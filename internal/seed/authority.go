@@ -226,3 +226,25 @@ func (c *Candidate) commit(ctx context.Context, old Version, next Record, until 
 	}
 	return nil
 }
+
+// Confirm performs a linearizable observation for a read-only response.
+// It never extends the lease or authorizes an unconditional mutation.
+func (c *Candidate) Confirm(ctx context.Context) error {
+	if !c.busy.CompareAndSwap(false, true) {
+		return ErrBusy
+	}
+	defer c.busy.Store(false)
+	g := c.active.Load()
+	if g == nil || !time.Now().Before(g.until) {
+		return ErrFenced
+	}
+	ctx, cancel := context.WithDeadline(ctx, g.until)
+	defer cancel()
+	r, err := c.store.Read(ctx, c.cluster)
+	deadline, _ := ctx.Deadline()
+	if err != nil || ctx.Err() != nil || !time.Now().Before(deadline) || r.Version != g.record.Version || !bytes.Equal(r.Snapshot, g.record.Snapshot) {
+		c.active.Store(nil)
+		return ErrFenced
+	}
+	return nil
+}

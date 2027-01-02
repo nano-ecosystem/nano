@@ -179,9 +179,31 @@ type Discovery interface {
 
 コアは `cluster.Discovery` インターフェースを提供します。レジストリ用のアダプターは利用者が用意します。サービスディスカバリーはノードを追跡しますが、Operator の導入や Kubernetes ワークロードの管理は行いません。
 
-## アダプター実装者向けの Seed ストレージ契約
+## プレビュー：独自のストアを使う Seed の高可用性
 
-**起動オプションではありません。** 組み込み Seed はデータベースなしで 1 台だけ使うか、`cluster.Discovery` で置き換えます。同じ Seed の再起動と自動フェイルオーバーは異なります。独立した複数の Seed をロードバランサーの背後に置かないでください。[複数 Seed の構成とバックエンド対応](https://github.com/nano-ecosystem/nano/issues/277)は開発中です。
+単一の Seed にデータベースは不要です。独立した複数の Seed をロードバランサーの背後に置かないでください。以下は開発ブランチの機能で、v0.12.0 には含まれません。検証済みのアダプターを用意してください。CLI による HA 設定は未対応です。
+
+全ノードで同じクラスター ID、2～32 個の異なる Seed アドレスと専用 CA を使い、すべての Seed で永続ストアを共有します。各プロセスに固有のノード ID とホスト名に合う証明書が必要です。`WithDiscovery`、`WithSeedAddr`、`WithOnMemberRemoved` との併用はできません。ストアの認証情報は専用 Seed だけに渡します。次の例は設定のみで、ストア実装は含みません。
+
+```go
+seeds := map[string]string{
+    "a": "seed-a:4000", "b": "seed-b:4000", "c": "seed-c:4000",
+}
+mtls := nano.WithClusterMTLS(caFile, certFile, keyFile)
+if id == "a" || id == "b" || id == "c" {
+    nano.Listen(seeds[id], mtls, nano.WithSeed(), nano.WithSeedHA(cluster.SeedHA{
+        ClusterID: "arena", NodeID: id, Seeds: seeds, Store: store,
+    }))
+} else {
+    nano.Listen(addr, mtls, nano.WithRegistry(components), nano.WithSeedHA(cluster.SeedHA{
+        ClusterID: "arena", NodeID: id, Seeds: seeds,
+    }))
+}
+```
+
+Edge または Domain の `/stats` の `seed` でリーダー、任期、リビジョン、各ノードの役割と鮮度を確認します。リーダー未確認時は `stale: true` となり、leader は省略され、`/readyz` は 503 を返します。新規クライアントは拒否し、既存の直接ルートは保持します。ゲーム状態は複製されません。別クラスターに移行して接続を排出し、ロールバック時は隔離した旧構成に戻します。
+
+## アダプター実装者向けの Seed ストレージ契約
 
 新しい `cluster.SeedStore` はアダプター用の契約であり、Edge や Domain の設定ではありません。アプリケーションがストレージクライアントを管理し、認証情報が必要なのは Seed だけです。コアはデータベースドライバーに依存しません。トランザクション対応だけでは不十分です。
 

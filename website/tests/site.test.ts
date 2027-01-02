@@ -266,6 +266,11 @@ describe('Development and deployment workflows', () => {
       expect(cli).toContain('--mtls-reset');
       expect(ops).toContain('WithClusterMTLS');
       expect(ops).toContain('clusterMTLS');
+      expect(ops).toContain('stale: true');
+      const clustering = readFileSync(join(docs, 'clustering.md'), 'utf8');
+      expect(clustering).toContain('nano.WithSeedHA(cluster.SeedHA{');
+      expect(clustering).toContain('Store: store');
+      expect(clustering).toContain('v0.12.0');
       for (const issue of [275, 277, 280]) {
         expect(ops).toContain(`https://github.com/nano-ecosystem/nano/issues/${issue}`);
       }

@@ -1,0 +1,36 @@
+syntax = "proto3";
+package clusterpb;
+option go_package = "/clusterpb";
+
+import "cluster.proto";
+
+// A process joining the high-availability membership domain.
+message Incarnation {
+    string nodeId = 1;
+    string bootId = 2;
+    MemberInfo info = 3;
+}
+
+// No member means observe only. New joins must be based on a fresh view.
+message MembershipRequest {
+    string cluster = 1;
+    Incarnation member = 2;
+    uint64 epoch = 3;
+    uint64 revision = 4;
+    bool leave = 5;
+}
+
+// Only the active Seed returns an authoritative full snapshot.
+message MembershipView {
+    string cluster = 1;
+    string seedId = 2;
+    uint64 epoch = 3;
+    uint64 revision = 4;
+    bool active = 5;
+    repeated Incarnation members = 6;
+}
+
+// Separate service: no fallback to unfenced registration on a legacy Seed.
+service SeedControl {
+    rpc Reconcile (MembershipRequest) returns (MembershipView) {}
+}

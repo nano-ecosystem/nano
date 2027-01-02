@@ -18,7 +18,9 @@ make e2e-examples-cluster
 | 組み込み | [クライアント TLS](./transports_and_security.md) · [Seed / Edge / Domain](./clustering.md) · [`/readyz`](./configuration_reference.md) |
 | 公開済みの関連製品 | [Go SDK v0.1.0](https://github.com/nano-ecosystem/nano-client-go/releases/tag/v0.1.0) |
 | 要アダプター | [外部レジストリ (`cluster.Discovery`)](./clustering.md) |
-| 計画中 | [Operator](https://github.com/nano-ecosystem/nano/issues/275) · [Seed HA](https://github.com/nano-ecosystem/nano/issues/277) · [KCP / QUIC](https://github.com/nano-ecosystem/nano/issues/280) |
+| 計画中 | [Operator](https://github.com/nano-ecosystem/nano/issues/275) · [KCP / QUIC](https://github.com/nano-ecosystem/nano/issues/280) |
+
+**[プレビュー：独自のストアを使う Seed の高可用性](./clustering.md)** — プレビュー：mTLS と Seed 用アダプターが必要です。 Edge または Domain の `/stats` の `seed` でリーダー、任期、リビジョン、各ノードの役割と鮮度を確認します。リーダー未確認時は `stale: true` となり、leader は省略され、`/readyz` は 503 を返します。新規クライアントは拒否し、既存の直接ルートは保持します。ゲーム状態は複製されません。別クラスターに移行して接続を排出し、ロールバック時は隔離した旧構成に戻します。 [#277](https://github.com/nano-ecosystem/nano/issues/277)
 
 ノード間 gRPC は既定で平文です。**すべての** Seed、Edge、Domain で `WithClusterMTLS` を指定すると、サービス検出先、逆方向のプッシュ、ノード間呼び出しに TLS 1.3 の相互認証を適用します。`WithTLS` はクライアント入口専用です。`WithGRPCOptions` とは併用できません。
 
