@@ -10,6 +10,25 @@ permissions:
   contents: read
 
 jobs:
+  operator:
+    name: OpenKruise demo smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Check released CRDs, rollout and client traffic in a new kind cluster
+        run: |
+          bash examples/operator/tools.sh "$RUNNER_TEMP/operator-tools"
+          PATH="$RUNNER_TEMP/operator-tools:$PATH" bash examples/operator/smoke.sh
+
   lint:
     name: Lint
     runs-on: ubuntu-latest

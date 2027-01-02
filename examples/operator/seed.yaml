@@ -1,0 +1,109 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: seed
+  namespace: nano-demo
+spec:
+  selector:
+    app.kubernetes.io/name: nano-seed
+  ports:
+    - name: grpc
+      port: 34567
+      targetPort: grpc
+    - name: health
+      port: 18080
+      targetPort: health
+    - name: web
+      port: 12345
+      targetPort: web
+---
+apiVersion: apps.kruise.io/v1alpha1
+kind: CloneSet
+metadata:
+  name: seed
+  namespace: nano-demo
+spec:
+  replicas: 1
+  updateStrategy:
+    type: ReCreate
+    maxSurge: 0
+    maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: nano-seed
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: nano-seed
+    spec:
+      hostname: seed
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: nano
+          image: nano-demo:local
+          imagePullPolicy: Never
+          command: ["/app/cluster"]
+          args:
+            - seed
+            - --listen=seed:34567
+            - --health-addr=:18080
+            - --web-addr=:12345
+            - --web-dir=/app/cluster-web
+          ports:
+            - name: grpc
+              containerPort: 34567
+            - name: health
+              containerPort: 18080
+            - name: web
+              containerPort: 12345
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 500m
+              memory: 192Mi
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: health
+            periodSeconds: 3
+            timeoutSeconds: 2
+            failureThreshold: 6
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: health
+            periodSeconds: 3
+            timeoutSeconds: 2
+            failureThreshold: 6
+          env:
+            - name: NANO_CLUSTER_CA_FILE
+              value: /tls/ca.crt
+            - name: NANO_CLUSTER_CERT_FILE
+              value: /tls/tls.crt
+            - name: NANO_CLUSTER_KEY_FILE
+              value: /tls/tls.key
+          volumeMounts:
+            - name: identity
+              mountPath: /tls
+              readOnly: true
+      volumes:
+        - name: identity
+          secret:
+            secretName: seed-identity
+            defaultMode: 288 # 0440

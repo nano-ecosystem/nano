@@ -61,3 +61,23 @@ func TestLoggingPreservesHandlerFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestDemoClusterMTLS(t *testing.T) {
+	keys := []string{"NANO_CLUSTER_CA_FILE", "NANO_CLUSTER_CERT_FILE", "NANO_CLUSTER_KEY_FILE"}
+	for _, k := range keys {
+		t.Setenv(k, "")
+	}
+	for mask := 0; mask < 8; mask++ {
+		for i, k := range keys {
+			v := ""
+			if mask&(1<<i) != 0 {
+				v = "/tls/" + k
+			}
+			t.Setenv(k, v)
+		}
+		opt, err := demoMTLS()
+		if mask == 0 && (err != nil || opt != nil) || mask == 7 && (err != nil || opt == nil) || mask > 0 && mask < 7 && err == nil {
+			t.Fatalf("invalid option or fallback for mask %03b: %v", mask, err)
+		}
+	}
+}

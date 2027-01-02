@@ -42,11 +42,12 @@ Run the verification commands matching the files you modified before pushing:
 
 ## GitHub Actions CI Matrix
 
-Every PR targeting `main` runs 5 workflows in parallel (~1–2.5 minutes wall-clock):
+Pull requests targeting `main` run these checks in parallel:
 
 | Workflow | Jobs | What It Verifies |
 | --- | --- | --- |
 | `.github/workflows/go.yml` | `Lint`, `Unit Tests (-race)`, `Build & Verify Examples/Tags`, `CLI Scaffold & Cross-Compile E2E`, `Windows CLI lifecycle (-race)` | `gofmt`, `go vet` (default + `e2e` tag), `golangci-lint` (default + `e2e` tag), `go test -race -count=1 ./...`, `go build ./...`, `benchmark` & `e2e` build tags, `nano` CLI scaffolding across all 3 templates + `add` generators + 6-target cross-compile, CLI exit codes and streams, native Windows process cleanup and certificate restrictions |
+| `.github/workflows/go.yml` | `OpenKruise demo smoke` | Disposable kind cluster, pinned CRDs and controller, negative server validation, mTLS discovery, live demo clients and a CloneSet replacement |
 | `.github/workflows/website.yml` | `Build & Test Website` | Astro 7 production build, Pagefind 6-locale indexing, `bun run test` (6-locale parity, zero broken links, built `dist/` integrity, AI/skills checks) |
 | `.github/workflows/e2e-unified.yml` | `E2E (unified-tcp-tls)`, `E2E (unified-hybrid)` | Docker Compose Unified node transport, TLS, handshake, governance, middleware, and coalescing suites |
 | `.github/workflows/e2e-cluster.yml` | `E2E (cluster-minimal)`, `E2E (cluster-sharded)`, `E2E (examples-cluster)` | Docker Compose multi-node Seed/Edge/Domain clusters, Snowflake IDs, `Session.Call`, sharding, `HandleBatchPush`, and `examples/cluster` |
