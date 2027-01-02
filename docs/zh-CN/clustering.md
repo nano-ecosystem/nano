@@ -181,7 +181,11 @@ type Discovery interface {
 
 ## 预览：使用自有存储实现 Seed 高可用
 
-单个 Seed 不需要数据库。不要把多个独立 Seed 放在负载均衡器后。以下接口仅在开发分支提供，不属于 v0.12.0。需自行提供经过验证的存储适配器，CLI 尚不能配置高可用。
+默认单 Seed 无需数据库。多个独立 Seed 不能靠负载均衡实现高可用。HA 是 v0.13 的可选功能，v0.12.0 不支持。先用 [CLI 在本地演练](./cli.md)。
+
+SQL 使用专用数据库和唯一的持久写入端，关闭陈旧读、读写分离和 TiDB 低精度时间戳。禁止提升可能丢失已确认写入的副本。用迁移账号执行一次适配器的 `Schema`，运行账号只授予 `nano_seed_v1` 表的 `SELECT`、`INSERT` 和 `UPDATE`。etcd 需要以下前缀的读写权和租约操作权，ID 由 UTF-8 字节做无填充 base64url 编码。精确键隔离集群，但不代替权限控制。不同信任域应分开存储和凭据。集群 mTLS 不保护到存储的链路，需另行验证存储端 TLS。
+
+`/nano/seed/v1/<base64url(cluster_id)>/`
 
 所有节点使用同一集群 ID、2–32 个不同的 Seed 地址和专用集群 CA。所有 Seed 连接同一个持久存储。各进程使用唯一的节点 ID 和匹配主机名的证书。不可同时使用 `WithDiscovery`、`WithSeedAddr` 或 `WithOnMemberRemoved`。只有专用 Seed 需要存储凭据。下面是配置片段，不含后端实现。
 

@@ -10,6 +10,9 @@ import (
 	"strings"
 	"time"
 
+{{- if .SeedStore}}
+	"{{.Module}}/internal/seedconfig"
+{{- end}}
 	"github.com/nano-ecosystem/nano"
 	"github.com/nano-ecosystem/nano/cluster"
 	"github.com/nano-ecosystem/nano/cluster/clusterpb"
@@ -59,18 +62,29 @@ func deterministicRoute(_ string, s *session.Session, members []*clusterpb.Membe
 func main() {
 	serviceAddr := flag.String("service", envOr("NANO_SERVICE_ADDR", "127.0.0.1:24561"), "Edge gRPC service address")
 	clientAddr := flag.String("client", envOr("NANO_CLIENT_ADDR", "127.0.0.1:24590"), "Client Hybrid TCP+WS listen address")
+{{- if not .SeedStore}}
 	seedAddr := flag.String("seed", envOr("NANO_SEED_ADDR", "127.0.0.1:24560"), "Seed node address")
+{{- end}}
 	healthAddr := flag.String("health", envOr("NANO_HEALTH_ADDR", "127.0.0.1:28081"), "HTTP diagnostics address")
 	label := flag.String("label", envOr("NANO_LABEL", "edge-1"), "Node label")
 	nodeID := flag.Uint64("node-id", envUint64Or("NANO_NODE_ID", 1), "Unique Snowflake node ID")
 	mtls := flag.Bool("nano-mtls", false, "Require mutual TLS for cluster RPCs")
 	flag.Parse()
+{{- if .SeedStore}}
+	if !*mtls {
+		log.Fatal("Seed HA requires --mtls")
+	}
+{{- end}}
 
 	log.Printf("Starting edge %s (client=%s, service=%s, seed=%s, nodeID=%d)",
-		*label, *clientAddr, *serviceAddr, *seedAddr, *nodeID)
+		*label, *clientAddr, *serviceAddr, {{if .SeedStore}}"HA"{{else}}*seedAddr{{end}}, *nodeID)
 	nano.Listen(*serviceAddr,
 		{{.ClusterMTLS}}
+{{- if .SeedStore}}
+		nano.WithSeedHA(seedconfig.Read(*label, nil)),
+{{- else}}
 		nano.WithSeedAddr(*seedAddr),
+{{- end}}
 		nano.WithClientAddr(*clientAddr),
 		nano.WithHybridTransport(),
 		nano.WithWSPath("/nano"),

@@ -24,6 +24,25 @@ make e2e-examples-cluster
 
 Compara `seed.membershipDigest` solo entre nodos con datos vigentes, el mismo mandato y la misma revisión. Si los valores difieren, las listas de miembros no coinciden. En modo HA, cada Domain registra la réplica de sesión por mTLS directamente en el Edge de origen. Se añade una RPC por réplica, no por mensaje. Al desconectar al cliente, la limpieza no depende del Domain intermedio, pero el Edge debe poder contactar con todos los Domain visitados.
 
+### Verificar una conmutación
+
+Abre otro terminal en el [proyecto de la CLI](./cli.md) y comprueba la vista del Edge, no solo la del Seed. Los campos siguientes son ilustrativos. No publiques el puerto de diagnóstico.
+
+```sh
+nano stats --json | jq '.nodes[] | {node, status, seed}'
+curl -fsS http://127.0.0.1:28081/stats | jq '.seed | {leader, epoch, revision, stale}'
+```
+
+```json
+{"leader":"seed-b","epoch":1,"revision":2,"stale":false}
+```
+
+Usa `/healthz` para comprobar la vitalidad. Es normal que `/readyz` devuelva 503 en los suplentes. Ante `expected one mTLS leader`, revisa la CA, las direcciones, el esquema, los permisos y la latencia de escritura (750 ms por operación). Ante `Room routes did not converge`, compara instantáneas recientes y revisa el RPC bidireccional. Un tiempo de espera agotado no prueba que la escritura haya fallado: recupera la misma autoridad, sin repetir a ciegas ni restaurar un estado anterior.
+
+En una copia aislada de Nano, ejecuta `make chaos-smoke` para simular con almacenamiento controlado la caída del líder, la pérdida de cuórum, las escrituras del líder anterior y la recuperación. En Linux desechable con Docker y OpenSSL, `bash .github/coverage/seed.sh` prueba los cuatro motores reales y las aplicaciones generadas. En otra prueba local con cada motor, ambos nodos observaron el nuevo mandato entre 5.91 y 7.84 s tras detener al líder. Las solicitudes y los envíos push funcionaron antes y después. Objetivos: detectar en 8 s, elegir en 12 s desde la caída o recuperación del cuórum y converger en 10 s desde la elección. No son garantías de servicio ni pruebas de replicación de datos.
+
+Actualiza todos los roles en otro clúster con ID, CA y espacio de nombres nuevos. Verifica la entrada, una solicitud y un push antes de cambiar el tráfico y drenar las sesiones antiguas. Para revertir, detén las nuevas admisiones y vuelve al grupo anterior aislado. No mezcles nodos antiguos ni cambies el almacén en caliente. [Artículo previsto para v0.14](https://github.com/nano-ecosystem/nano/issues/337).
+
 gRPC entre nodos usa texto plano por defecto. Activa `WithClusterMTLS` en **todos** los Seed, Edge y Domain para usar TLS 1.3 mutuo en el descubrimiento de pares, los envíos inversos y las llamadas entre nodos. `WithTLS` solo protege la entrada de clientes. No combines mTLS con `WithGRPCOptions`.
 
 Comprueba `clusterMTLS: true` en `/stats` y prueba una solicitud y un envío inverso. No se permite mezclar modos. Valida un clúster seguro aparte antes de drenar el anterior y cambiar el tráfico. Para revertir, vuelve al anterior. Para rotar certificados, distribuye ambas raíces, cambia las hojas y retira la raíz antigua. Reinicia los nodos en cada fase para renovar las conexiones.
