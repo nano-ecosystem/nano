@@ -363,3 +363,91 @@ func TestCancellationDuringCommit(t *testing.T) {
 		t.Fatal("canceled commit retained authority")
 	}
 }
+
+// pendingDeadline models the interval between crossing a deadline and the
+// timer goroutine delivering cancellation. A storage reply may arrive in
+// this interval, while the parent context still reports no error.
+type pendingDeadline struct {
+	context.Context
+	at time.Time
+}
+
+func (p pendingDeadline) Deadline() (time.Time, bool) { return p.at, true }
+
+func TestReplyBeforeCancellationDelivery(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := &modelStore{}
+		c := candidate(t, store, "c", "a")
+		initial := mustLead(t, c)
+		parent, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		ctx := pendingDeadline{parent, time.Now().Add(lease / 2)}
+		store.after = func() error {
+			time.Sleep(time.Until(ctx.at))
+			return nil
+		}
+		err := c.Apply(ctx, initial.Version, []byte("joined"))
+		if !errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
+			t.Fatalf("expected deadline rejection before cancellation, got %v (parent: %v)", err, ctx.Err())
+		}
+		if _, ok := c.Current(); ok {
+			t.Fatal("late acknowledgement retained local authority")
+		}
+		if err := c.Renew(t.Context()); !errors.Is(err, ErrFenced) {
+			t.Fatalf("renewed uncertain grant: %v", err)
+		}
+		got, _ := store.Read(t.Context(), "c")
+		if got.Revision != 1 || string(got.Snapshot) != "joined" || got.Renewal != initial.Renewal {
+			t.Fatalf("committed update lost or repeated: %+v", got)
+		}
+	})
+}
+
+type pausedWrite struct {
+	Store
+	started, resume chan struct{}
+}
+
+func (s *pausedWrite) CompareAndSwap(ctx context.Context, old Version, next Record) (bool, error) {
+	if next.Revision != old.Revision {
+		close(s.started)
+		<-s.resume
+	}
+	return s.Store.CompareAndSwap(ctx, old, next)
+}
+
+func TestInFlightMembershipWriteAcrossTakeover(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := &modelStore{}
+		paused := &pausedWrite{store, make(chan struct{}), make(chan struct{})}
+		resume := sync.OnceFunc(func() { close(paused.resume) })
+		defer resume()
+		a := candidate(t, paused, "c", "a")
+		b := candidate(t, store, "c", "b")
+		first := mustLead(t, a)
+		ctx := t.Context()
+		if err := b.Campaign(ctx); !errors.Is(err, ErrFenced) {
+			t.Fatalf("standby did not observe active grant: %v", err)
+		}
+		result := make(chan error, 1)
+		go func() { result <- a.Apply(ctx, first.Version, []byte("stale")) }()
+		<-paused.started
+		time.Sleep(lease)
+		second := mustLead(t, b)
+		if err := b.Apply(ctx, second.Version, []byte("fresh")); err != nil {
+			t.Fatal(err)
+		}
+		// The provider still attempts the old operation despite cancellation.
+		// Only the version check at the store can protect the new membership.
+		resume()
+		if err := <-result; !errors.Is(err, ErrFenced) {
+			t.Fatalf("old write not fenced by provider: %v", err)
+		}
+		got, _ := store.Read(ctx, "c")
+		current, ok := b.Current()
+		if !ok || got.Version != current.Version || got.Epoch != first.Epoch+1 ||
+			got.Revision != 1 || string(got.Snapshot) != "fresh" {
+			t.Fatalf("takeover lost committed membership: %+v", got)
+		}
+	})
+}
