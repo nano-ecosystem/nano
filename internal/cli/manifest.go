@@ -47,6 +47,8 @@ const (
 
 // Manifest describes a Nano project and its local/cluster node topology.
 type Manifest struct {
+	SeedStore  string     `json:"seed_store,omitempty"`
+	ClusterID  string     `json:"cluster_id,omitempty"`
 	Name       string     `json:"name"`
 	Module     string     `json:"module"`
 	Mode       string     `json:"mode"`
@@ -135,10 +137,11 @@ func ParseManifest(data []byte) (*Manifest, error) {
 	}
 
 	var (
-		inNodes   bool
-		inEnv     bool
-		inListKey string
-		cur       *NodeSpec
+		storeSeen, clusterSeen bool
+		inNodes                bool
+		inEnv                  bool
+		inListKey              string
+		cur                    *NodeSpec
 	)
 
 	flushNode := func() {
@@ -177,6 +180,18 @@ func ParseManifest(data []byte) (*Manifest, error) {
 				m.Module = unquoteYAML(v)
 			case "mode":
 				m.Mode = strings.ToLower(unquoteYAML(v))
+			case "cluster_id":
+				if clusterSeen || unquoteYAML(v) == "" {
+					return nil, fmt.Errorf("line %d: empty or duplicate cluster_id", lineNum)
+				}
+				m.ClusterID = unquoteYAML(v)
+				clusterSeen = true
+			case "seed_store":
+				if storeSeen || unquoteYAML(v) == "" {
+					return nil, fmt.Errorf("line %d: empty or duplicate seed_store", lineNum)
+				}
+				m.SeedStore = unquoteYAML(v)
+				storeSeen = true
 			case "serializer":
 				m.Serializer = strings.ToLower(unquoteYAML(v))
 			case "nodes":
@@ -316,6 +331,9 @@ func MarshalManifest(m *Manifest) []byte {
 	fmt.Fprintf(&buf, "module: %s\n", formatYAMLScalar(m.Module))
 	fmt.Fprintf(&buf, "mode: %s\n", formatYAMLScalar(m.Mode))
 	fmt.Fprintf(&buf, "serializer: %s\n", formatYAMLScalar(m.Serializer))
+	if m.SeedStore != "" {
+		fmt.Fprintf(&buf, "seed_store: %s\ncluster_id: %s\n", formatYAMLScalar(m.SeedStore), formatYAMLScalar(m.ClusterID))
+	}
 	buf.WriteString("\nnodes:\n")
 	for _, n := range m.Nodes {
 		fmt.Fprintf(&buf, "  - name: %s\n", formatYAMLScalar(n.Name))
@@ -422,6 +440,9 @@ func (m *Manifest) Validate() error {
 		}
 	}
 
+	if err := m.validateHA(); err != nil {
+		return err
+	}
 	_, err := m.StartupOrder()
 	return err
 }

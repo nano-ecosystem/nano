@@ -6,6 +6,9 @@ import (
 	"os"
 	"time"
 
+{{- if .SeedStore}}
+	"{{.Module}}/internal/seedconfig"
+{{- end}}
 	"github.com/nano-ecosystem/nano"
 	"github.com/nano-ecosystem/nano/cluster"
 )
@@ -22,12 +25,28 @@ func main() {
 	healthAddr := flag.String("health", envOr("NANO_HEALTH_ADDR", "127.0.0.1:28080"), "HTTP diagnostics address")
 	label := flag.String("label", envOr("NANO_LABEL", "seed"), "Node label")
 	mtls := flag.Bool("nano-mtls", false, "Require mutual TLS for cluster RPCs")
+{{- if .SeedStore}}
+	migrate := flag.Bool("migrate", false, "Install the SQL schema and exit")
+{{- end}}
 	flag.Parse()
+{{- if .SeedStore}}
+	if !*mtls && !*migrate {
+		log.Fatal("Seed HA requires --mtls")
+	}
+	store, closeStore := openStore(*migrate)
+	defer closeStore()
+	if *migrate {
+		return
+	}
+{{- end}}
 
 	log.Printf("Starting seed %s (service=%s, health=%s)", *label, *serviceAddr, *healthAddr)
 	nano.Listen(*serviceAddr,
 		{{.ClusterMTLS}}
 		nano.WithSeed(),
+{{- if .SeedStore}}
+		nano.WithSeedHA(seedconfig.Read(*label, store)),
+{{- end}}
 		nano.WithLabel(*label),
 		nano.WithHeartbeatInterval(5*time.Second),
 		nano.WithHealthAddr(*healthAddr),

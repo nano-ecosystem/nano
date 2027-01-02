@@ -181,7 +181,11 @@ type Discovery interface {
 
 ## 預覽：使用自有儲存實現 Seed 高可用性
 
-單一 Seed 不需要資料庫。不要將多個獨立的 Seed 放在負載平衡器後方。以下介面只在開發分支提供，不屬於 v0.12.0。需自行提供經驗證的儲存介接器，CLI 尚無法設定高可用性。
+預設單一 Seed 不需要資料庫。請勿以負載平衡器串接獨立的 Seed。HA 是 v0.13 的選用功能，v0.12.0 不支援。請先用 [CLI 在本機演練](./cli.md)。
+
+SQL 使用專用資料庫與唯一可持久寫入的端點。關閉過時讀取、讀寫分離與 TiDB 低解析度時間戳記。不可將可能遺失已確認寫入的複本升為主節點。以移轉帳號執行一次介接器的 `Schema`，執行帳號只授予 `nano_seed_v1` 的 `SELECT`、`INSERT`、`UPDATE`。etcd 需具備下列前綴的讀寫權限及租約操作權，ID 以 UTF-8 位元組做無填補的 base64url 編碼。精確鍵值可隔離叢集，不等於存取控制。不同信任區域請分開儲存及憑證。叢集 mTLS 不涵蓋儲存連線，需另行驗證其 TLS。
+
+`/nano/seed/v1/<base64url(cluster_id)>/`
 
 所有節點使用同一叢集 ID、2–32 個不同的 Seed 位址及專用叢集 CA。所有 Seed 連到同一個持久儲存。各程序使用唯一的節點 ID 和符合主機名稱的憑證。不可同時使用 `WithDiscovery`、`WithSeedAddr` 或 `WithOnMemberRemoved`。只有專用 Seed 需要儲存憑證。下方為設定片段，不含後端實作。
 

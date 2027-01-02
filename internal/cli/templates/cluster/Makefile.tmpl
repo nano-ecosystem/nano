@@ -1,7 +1,7 @@
-.PHONY: dev test vet build docker-up docker-down
+.PHONY: dev test vet build{{if not .SeedStore}} docker-up docker-down{{end}}
 
 dev:
-	nano dev
+	nano dev{{if .SeedStore}} --mtls{{end}}
 
 test:
 	go test -v -race -count=1 ./...
@@ -12,8 +12,9 @@ vet:
 build:
 	go build -v ./...
 
-docker-up:
+{{if not .SeedStore}}docker-up:
 	docker compose up -d --build
 
 docker-down:
 	docker compose down -v --remove-orphans
+{{end}}

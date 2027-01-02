@@ -3,8 +3,23 @@ module: {{.Module}}
 mode: cluster
 serializer: {{.Serializer}}
 
+{{if .SeedStore}}cluster_id: {{.ProjectName}}
+seed_store: {{.SeedStore}}
+{{end}}
 nodes:
-  - name: seed
+{{if .SeedStore}}  - name: seed-b
+    role: seed
+    cmd: ./cmd/seed
+    service_addr: 127.0.0.1:24563
+    health_addr: 127.0.0.1:28083
+
+  - name: seed-c
+    role: seed
+    cmd: ./cmd/seed
+    service_addr: 127.0.0.1:24564
+    health_addr: 127.0.0.1:28084
+
+{{end}}  - name: {{if .SeedStore}}seed-a{{else}}seed{{end}}
     role: seed
     cmd: ./cmd/seed
     service_addr: 127.0.0.1:24560
@@ -13,7 +28,7 @@ nodes:
   - name: edge-1
     role: edge
     cmd: ./cmd/edge
-    depends_on: [seed]
+    depends_on: [{{if .SeedStore}}seed-a, seed-b, seed-c{{else}}seed{{end}}]
     node_id: 1
     service_addr: 127.0.0.1:24561
     client_addr: 127.0.0.1:24590
@@ -22,6 +37,6 @@ nodes:
   - name: room-1
     role: domain
     cmd: ./cmd/room
-    depends_on: [seed]
+    depends_on: [{{if .SeedStore}}seed-a, seed-b, seed-c{{else}}seed{{end}}]
     service_addr: 127.0.0.1:24562
     health_addr: 127.0.0.1:28082

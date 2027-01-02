@@ -32,23 +32,12 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/nano-ecosystem/nano/cluster"
+
 	"github.com/spf13/cobra"
 )
 
-// nodeStatsSnapshot mirrors cluster.StatsSnapshot JSON fields without pulling
-// gRPC/protobuf runtime dependencies into the CLI binary.
-type nodeStatsSnapshot struct {
-	ServiceAddr         string   `json:"serviceAddr"`
-	Label               string   `json:"label,omitempty"`
-	Role                string   `json:"role,omitempty"`
-	Ready               bool     `json:"ready"`
-	Connections         int64    `json:"connections"`
-	ActiveSessions      int      `json:"activeSessions"`
-	SchedulerQueueDepth int      `json:"schedulerQueueDepth"`
-	LocalServices       []string `json:"localServices"`
-	RemoteServices      []string `json:"remoteServices"`
-	ClusterMembers      int      `json:"clusterMembers"`
-}
+type nodeStatsSnapshot = cluster.StatsSnapshot
 
 type statsTarget struct {
 	Name string
@@ -58,21 +47,23 @@ type statsTarget struct {
 
 // NodeStatsReport describes the live diagnostic status of a single Nano node.
 type NodeStatsReport struct {
-	Node                string   `json:"node"`
-	Role                string   `json:"role,omitempty"`
-	HealthAddr          string   `json:"health_addr"`
-	ServiceAddr         string   `json:"service_addr,omitempty"`
-	Healthy             bool     `json:"healthy"`
-	Ready               bool     `json:"ready"`
-	Status              string   `json:"status"`
-	Connections         int64    `json:"connections"`
-	ActiveSessions      int      `json:"active_sessions"`
-	SchedulerQueueDepth int      `json:"scheduler_queue_depth"`
-	ClusterMembers      int      `json:"cluster_members"`
-	LocalServices       []string `json:"local_services,omitempty"`
-	RemoteServices      []string `json:"remote_services,omitempty"`
-	LatencyMs           int64    `json:"latency_ms"`
-	Error               string   `json:"error,omitempty"`
+	Seed                *cluster.SeedStatus `json:"seed,omitempty"`
+	ClusterMTLS         bool                `json:"cluster_mtls,omitempty"`
+	Node                string              `json:"node"`
+	Role                string              `json:"role,omitempty"`
+	HealthAddr          string              `json:"health_addr"`
+	ServiceAddr         string              `json:"service_addr,omitempty"`
+	Healthy             bool                `json:"healthy"`
+	Ready               bool                `json:"ready"`
+	Status              string              `json:"status"`
+	Connections         int64               `json:"connections"`
+	ActiveSessions      int                 `json:"active_sessions"`
+	SchedulerQueueDepth int                 `json:"scheduler_queue_depth"`
+	ClusterMembers      int                 `json:"cluster_members"`
+	LocalServices       []string            `json:"local_services,omitempty"`
+	RemoteServices      []string            `json:"remote_services,omitempty"`
+	LatencyMs           int64               `json:"latency_ms"`
+	Error               string              `json:"error,omitempty"`
 }
 
 // StatsReport is the JSON payload emitted by nano stats --json.
@@ -150,14 +141,7 @@ func (a *App) executeStats(ctx context.Context, posArgs []string, watchInterval 
 			renderStatsTable(a.Stdout, report.Nodes)
 		}
 
-		allReady := true
-		for _, n := range report.Nodes {
-			if !n.Healthy || !n.Ready {
-				allReady = false
-				break
-			}
-		}
-		return allReady
+		return topologyReady(report.Nodes)
 	}
 
 	if watchInterval == 0 {
@@ -288,6 +272,7 @@ func probeNodeStats(ctx context.Context, client *http.Client, target statsTarget
 	if snap.Role != "" && (report.Role == "" || report.Role == "-") {
 		report.Role = snap.Role
 	}
+	report.Seed, report.ClusterMTLS = snap.Seed, snap.ClusterMTLS
 	report.ServiceAddr = snap.ServiceAddr
 	report.Connections = snap.Connections
 	report.ActiveSessions = snap.ActiveSessions
@@ -299,6 +284,8 @@ func probeNodeStats(ctx context.Context, client *http.Client, target statsTarget
 	switch {
 	case !report.Healthy:
 		report.Status = fmt.Sprintf("unhealthy(%d)", healthCode)
+	case report.Role == RoleSeed && readyCode == http.StatusServiceUnavailable && report.Seed != nil && report.Seed.Leader == "" && report.Seed.Peers[snap.Label] == "standby":
+		report.Status = "standby"
 	case !report.Ready:
 		report.Status = "not_ready"
 	default:
@@ -389,4 +376,29 @@ func renderStatsTable(w io.Writer, nodes []NodeStatsReport) {
 			_, _ = fmt.Fprintln(w, e)
 		}
 	}
+}
+
+// A standby is live but cannot accept writes. Do not mark a set of
+// standbys healthy without an observed leader.
+func topologyReady(nodes []NodeStatsReport) bool {
+	leaders, standbys := 0, 0
+	for _, n := range nodes {
+		if !n.Healthy || n.Status == "error" {
+			return false
+		}
+		if n.Status == "standby" {
+			standbys++
+			continue
+		}
+		if !n.Ready {
+			return false
+		}
+		if n.Role == RoleSeed && n.Seed != nil {
+			if n.Seed.Stale || n.Seed.Leader != n.Node || n.Seed.Epoch == 0 {
+				return false
+			}
+			leaders++
+		}
+	}
+	return leaders == 1 || standbys == 0 && leaders == 0
 }

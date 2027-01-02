@@ -181,7 +181,11 @@ El núcleo define `cluster.Discovery`. Debes aportar un adaptador para el regist
 
 ## Vista previa: alta disponibilidad de Seed con almacenamiento propio
 
-Un solo Seed no necesita base de datos. No agrupes Seed independientes detrás de un balanceador. Esta API está en la rama de desarrollo, no en v0.12.0. Proporciona un adaptador probado. La CLI aún no configura HA.
+Un único Seed no requiere base de datos. No pongas Seed independientes detrás de un balanceador. La HA es opcional en v0.13 y no está disponible en v0.12.0. Empieza por la [práctica con la CLI](./cli.md).
+
+Para SQL usa una base de datos dedicada y un único destino de escritura duradero. Desactiva las lecturas obsoletas, el reparto de lecturas y las marcas de tiempo de baja resolución de TiDB. No promociones una réplica que pueda perder escrituras confirmadas. Aplica `Schema` una vez con la cuenta de migración. Concede a la cuenta de ejecución solo `SELECT`, `INSERT` y `UPDATE` sobre `nano_seed_v1`. Para etcd autoriza lectura y escritura en el prefijo siguiente y operaciones de arrendamiento. Codifica el ID en UTF-8 y después en base64url sin relleno. Las claves separan clústeres, no permisos: aísla las credenciales y el almacenamiento por dominio de confianza. Verifica TLS hacia el almacén por separado; el mTLS del clúster no cubre esa conexión.
+
+`/nano/seed/v1/<base64url(cluster_id)>/`
 
 Usa el mismo ID de clúster, 2–32 direcciones de Seed distintas y una CA dedicada. Todos los Seed deben compartir un almacén persistente. Cada proceso requiere un ID único y un certificado para su host. No combines esta opción con `WithDiscovery`, `WithSeedAddr` ni `WithOnMemberRemoved`. Solo los Seed dedicados reciben credenciales del almacén. El fragmento ilustra la configuración, no implementa el proveedor.
 

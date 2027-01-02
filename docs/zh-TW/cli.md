@@ -237,7 +237,7 @@ nano dev
 
 ### `nano dev --mtls` (v0.13+)
 
-在 Linux 或 macOS 使用 v0.13 叢集範本與對應執行階段。舊專案請先遷移各入口與忽略檔案。僅支援單一 Seed 和迴路位址；不可搭配 `--docker`、`--only`、節點參數或 `NANO_*` 覆寫項目。
+在 Linux 或 macOS 使用 v0.13 叢集範本與對應執行階段。舊專案請先遷移各入口與忽略檔案。僅使用迴路位址；不可搭配 `--docker`、`--only`、節點參數或 `NANO_*` 覆寫項目。
 
 ```bash
 nano init arena --template cluster -m example.com/arena
@@ -249,6 +249,43 @@ nano dev --mtls
 CLI 會重用 `.nano/mtls/` 下的專案 CA（30 天）與各節點獨立金鑰（憑證 24 小時）。到期前一小時內重新啟動會自動續簽；`nano add node` 後重啟會簽發新憑證。更換 CA 前請停止所有節點，再執行 `nano dev --mtls --mtls-reset`。舊金鑰目錄不會被覆寫。請讓 Git 和 Docker 忽略 `.nano/`；不要部署該目錄或將開發 CA 加入系統信任。同一帳戶下的程序並未相互隔離。
 
 `-nano-mtls` → `NANO_CLUSTER_CA_FILE`, `NANO_CLUSTER_CERT_FILE`, `NANO_CLUSTER_KEY_FILE` · [gRPC mTLS](./transports_and_security.md)
+
+### 在開發機啟動三個 Seed
+
+上例未指定 `--seed-store`，預設只啟動一個 Seed。要試用高可用性，請從下表選一列，準備 Go 1.26+、對應的 CLI 及受信任主機上空白的暫用儲存。CLI 不會安裝儲存服務。一次只執行一個專案。
+
+| `--seed-store` | Go | `NANO_SEED_DSN` |
+| --- | --- | --- |
+| `etcd` | `github.com/nano-ecosystem/nano/plugins/seed/etcd` | `http://127.0.0.1:2379` |
+| `postgres` | `github.com/nano-ecosystem/nano/plugins/seed/postgres` | `host=127.0.0.1 port=5432 dbname=arena user=USER password=PASSWORD sslmode=verify-full` |
+| `mysql` | `github.com/nano-ecosystem/nano/plugins/seed/mysql` | `USER:PASSWORD@tcp(127.0.0.1:3306)/arena?tls=true` |
+| `tidb` | `github.com/nano-ecosystem/nano/plugins/seed/tidb` | `USER:PASSWORD@tcp(127.0.0.1:4000)/arena?tls=true` |
+
+將 `store` 改為第一欄的值。etcd 範本僅接受不含憑證的本機迴路 IP 和 HTTP。SQL 請依 Bash 提示先輸入移轉帳號的 DSN，再輸入權限受限的寫入帳號 DSN。PostgreSQL 使用 `lib/pq`，MySQL 和 TiDB 使用 `go-sql-driver/mysql`。請替換預留位置，勿將機密寫入 `nano.yaml` 或指令歷程。
+
+```bash
+(
+  set -e
+  store=etcd
+  nano init -t cluster --seed-store "$store" "game-$store"
+  cd "game-$store"
+  go mod tidy
+  go test -race ./...
+  if [ "$store" = etcd ]; then
+    export NANO_SEED_DSN=http://127.0.0.1:2379
+  else
+    read -rs -p 'Migration DSN: ' NANO_SEED_DSN; echo
+    export NANO_SEED_DSN
+    go run ./cmd/seed -migrate
+    read -rs -p 'Writer DSN: ' NANO_SEED_DSN; echo
+  fi
+  nano dev --mtls --no-watch
+)
+```
+
+`--seed-store` 決定編譯的介接器。`nano.yaml` 設定 `seed_store`（須與介接器一致）、`cluster_id`（預設為專案名）、唯一節點名稱及位址。CLI 取代繼承的 `NANO_*` 設定，只將 `NANO_SEED_DSN` 傳給 Seed。不支援節點參數、環境變數覆寫或 `nano add node`。等一主兩備確認且 Edge 與 Room 路由一致後再傳送請求。
+
+[Seed HA](./clustering.md) · [`/stats`](./observability_and_operations.md)
 
 ---
 
@@ -280,7 +317,7 @@ room-1  domain  127.0.0.1:28082  ready   2      42        0      3        room
 edge-1  edge    127.0.0.1:28081  ready   42     42        0      3        -
 ```
 
-在單次查詢模式（未指定 `--watch`）下，只有當所有目標節點皆可連線、健康且就緒時，`nano stats` 才會以結束碼 `0` 退出——非常適合整合進部署驗證與 CI 冒煙測試中。
+未使用 `--watch` 時，所有目標都健康且就緒才回傳結束碼 0。若同次查詢確認剛好一個主節點就緒，則健康備援節點的 `/readyz` 可回傳 503。單查備援節點不算成功。
 
 ## 下一步
 

@@ -55,7 +55,12 @@ class GateTest(unittest.TestCase):
         self.write("seed-unit.out", prefix+" 5 0\n"+profile.replace("nano/a.go","nano/plugins/seed/etcd/a.go"))
         for engine in ("postgres", "mysql", "tidb", "etcd"):
             self.write("seed-"+engine+".out", prefix+" 5 1\n")
+            self.write("seed-"+engine+"-cli.out", profile)
         self.assertEqual(gate.totals(gate.aggregate(self.root)), (39, 39))
+        (self.root / "seed-tidb-cli.out").unlink()
+        with self.assertRaises(FileNotFoundError):
+            gate.aggregate(self.root)
+        self.write("seed-tidb-cli.out", profile)
         (self.root / "seed-tidb.out").unlink()
         with self.assertRaises(FileNotFoundError):
             gate.aggregate(self.root)

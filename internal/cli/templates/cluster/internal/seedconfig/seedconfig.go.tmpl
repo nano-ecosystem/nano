@@ -1,0 +1,19 @@
+// Package seedconfig loads the shared topology without any database driver.
+package seedconfig
+
+import (
+ "encoding/json"
+ "log"
+ "os"
+
+ "github.com/nano-ecosystem/nano/cluster"
+)
+
+// Read requires a matching HA manifest. The single-Seed option is not a fallback.
+func Read(id string, store cluster.SeedStore) cluster.SeedHA {
+ cfg:=cluster.SeedHA{ClusterID:os.Getenv("NANO_CLUSTER_ID"),NodeID:id,Store:store}
+ if os.Getenv("NANO_SEED_BACKEND")!="{{.SeedStore}}" || json.Unmarshal([]byte(os.Getenv("NANO_SEED_ENDPOINTS")),&cfg.Seeds)!=nil {
+  log.Fatal("missing or inconsistent Seed HA topology; use nano dev --mtls")
+ }
+ return cfg
+}

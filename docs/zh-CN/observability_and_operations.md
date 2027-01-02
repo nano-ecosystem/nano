@@ -24,6 +24,25 @@ make e2e-examples-cluster
 
 只有在节点状态新鲜、任期和修订号相同时，才比较 `seed.membershipDigest`。值不同说明成员列表不一致。在 HA 模式下，Domain 首次创建会话镜像时通过 mTLS 直接向最初接入的 Edge 登记。每个镜像只增加一次 RPC，不是每条消息都要登记。客户端断开时，清理不再依赖中间 Domain 在线，但 Edge 必须能直连所有访问过的 Domain。
 
+### 验证切主
+
+在 [CLI 项目](./cli.md)另开终端，从 Edge 观察，而不只看 Seed。下面只摘录示例字段，具体值会变化。不要公开诊断端口。
+
+```sh
+nano stats --json | jq '.nodes[] | {node, status, seed}'
+curl -fsS http://127.0.0.1:28081/stats | jq '.seed | {leader, epoch, revision, stale}'
+```
+
+```json
+{"leader":"seed-b","epoch":1,"revision":2,"stale":false}
+```
+
+存活探针用 `/healthz`，备节点的 `/readyz` 返回 503 是预期行为。遇到 `expected one mTLS leader` 时，检查 CA、地址、表结构、权限和写入端延迟（每次存储调用预算 750 毫秒）。遇到 `Room routes did not converge`，比对最新快照并检查双向 RPC。超时不代表写入失败，应恢复原仲裁存储，不要盲目重放或回退存储状态。
+
+在隔离的 Nano 仓库中运行 `make chaos-smoke`，用可控存储演练停主、丢失仲裁、旧主写入和恢复。在装有 Docker 与 OpenSSL 的临时 Linux 环境还可运行 `bash .github/coverage/seed.sh`，验证四种真实引擎及生成的应用。另一次本地实测中，分别终止四种后端的主 Seed，两个业务节点在 5.91–7.84 秒内均观察到新任期，切主前后请求和推送成功。测试预算是 8 秒内检测、失主或恢复仲裁后 12 秒内选主、选主后 10 秒内收敛。这不是 SLA，也不验证数据库复制。
+
+升级时使用新的 ID、CA 和命名空间另建完整集群。验证加入、请求和推送后再切流并排空旧会话。回滚时先停止新集群接入，再切回隔离的旧集群。禁止新旧协议混布或在线更换存储。[设计博客计划于 v0.14 发布](https://github.com/nano-ecosystem/nano/issues/337)。
+
 节点间 gRPC 默认明文。请在**所有** Seed、Edge、Domain 启用 `WithClusterMTLS`，用双向 TLS 1.3 保护服务发现返回的节点、反向推送及跨节点调用。`WithTLS` 只保护客户端入口。集群 mTLS 不可与 `WithGRPCOptions` 混用。
 
 确认 `/stats` 显示 `clusterMTLS: true`，并验证实际请求和回推。明文节点与 mTLS 节点不能混用。迁移时另建加密集群，验证后排空旧集群并切流；回滚时切回旧集群。轮换时先同时下发新旧根证书，再更换节点证书，最后移除旧根。每个阶段均须重启节点以重载证书并重连。

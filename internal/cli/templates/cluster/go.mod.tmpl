@@ -2,4 +2,7 @@ module {{.Module}}
 
 go 1.26.0
 
-require github.com/nano-ecosystem/nano {{.NanoVersion}}
+{{if .SeedStore}}require (
+ github.com/nano-ecosystem/nano v0.12.1-0.20270102163205-7a3db0808a1c
+ github.com/nano-ecosystem/nano/plugins/seed v0.0.0-20270102163205-7a3db0808a1c
+){{else}}require github.com/nano-ecosystem/nano {{.NanoVersion}}{{end}}

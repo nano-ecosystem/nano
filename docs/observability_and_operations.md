@@ -24,6 +24,25 @@ make e2e-examples-cluster
 
 Compare `seed.membershipDigest` only on fresh peers at the same epoch and revision. Different values mean the member lists disagree. In HA mode a Domain records its first session mirror directly with the originating Edge over mTLS. This costs one RPC per mirror, not per message. Disconnect cleanup no longer depends on an intermediate Domain still being online. The Edge must be able to reach every visited Domain.
 
+### Verify a failover
+
+From the [CLI project](./cli.md), open a second terminal. Check the Edge, not just the Seed. The fields below are an example, not fixed values. Never expose the diagnostics port publicly.
+
+```sh
+nano stats --json | jq '.nodes[] | {node, status, seed}'
+curl -fsS http://127.0.0.1:28081/stats | jq '.seed | {leader, epoch, revision, stale}'
+```
+
+```json
+{"leader":"seed-b","epoch":1,"revision":2,"stale":false}
+```
+
+Use `/healthz` for liveness. Standbys intentionally return 503 on `/readyz`. If you see `expected one mTLS leader`, check the CA, endpoints, schema, privileges and writer latency (750 ms per store call). For `Room routes did not converge`, compare fresh snapshots and check bidirectional RPC. A timeout does not prove a write failed: restore the same authority, never replay blindly or rewind its state.
+
+In an isolated Nano checkout, run `make chaos-smoke` to stop the active Seed and test loss of authority, stale writes and recovery with a controlled store. On disposable Linux with Docker and OpenSSL, `bash .github/coverage/seed.sh` also exercises all four real engines and generated apps. Separate local leader kills across the four engines took 5.91–7.84 s for both peers to see a new epoch; requests and pushes worked before and after. Test budgets: detect within 8 s, elect within 12 s of loss or quorum restoration, converge within 10 s of election. These are not SLAs or tests of database replication.
+
+Upgrade all roles in a separate cluster with a new ID, CA and namespace. Verify a join, request and push before switching ingress and draining old sessions. To roll back, stop new admissions and switch back to the isolated old pool. Never mix HA with legacy peers or switch stores in place. [Design article planned for v0.14](https://github.com/nano-ecosystem/nano/issues/337).
+
 Inter-node gRPC is plaintext by default. Set `WithClusterMTLS` on **every** Seed, Edge and Domain for mutual TLS 1.3, including discovery peers, reverse pushes and calls. `WithTLS` protects only client ingress. Do not combine cluster mTLS with `WithGRPCOptions`.
 
 Check `clusterMTLS: true` in `/stats` and verify a real request and push. Mixed-mode peers cannot join. Migrate via a separate secured pool, validate it, drain the old pool and switch ingress; switch back for rollback. To rotate, distribute both roots, replace leaves, then remove the old root. Restart each node at every stage to reload files and reconnect.

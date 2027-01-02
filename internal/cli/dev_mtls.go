@@ -88,7 +88,7 @@ func (r *devRunner) prepareMTLS(m *Manifest) error {
 		}
 		hosts[n.Name], _, _ = net.SplitHostPort(n.ServiceAddr)
 	}
-	if seeds != 1 {
+	if seeds != 1 && m.SeedStore == "" {
 		return errors.New("--mtls requires exactly one Seed")
 	}
 	files, err := devcert.Prepare(r.projectDir, hosts, r.opts.reset, time.Now())
